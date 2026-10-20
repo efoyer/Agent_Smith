@@ -2,8 +2,10 @@ from ..model import SandboxConfig
 from importlib.abc import MetaPathFinder
 from pathlib import Path
 import builtins
+import socket
 
 _native_open = builtins.open
+_native_socket = socket.socket
 
 
 class ValidImport(MetaPathFinder):
@@ -55,3 +57,14 @@ def get_safe_open(config: SandboxConfig):
                             opener=opener)
 
     return safe_open
+
+
+def _block_network(*args, **kwargs):
+    raise PermissionError("Network access is disabled in the sandbox policy.")
+
+def disable_network():
+    socket.socket = _block_network
+
+def restore_network():
+    socket.socket = _native_socket
+
