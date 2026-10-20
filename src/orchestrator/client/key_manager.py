@@ -1,0 +1,41 @@
+import os
+import time
+import heapq
+from dotenv import load_dotenv
+
+
+class MissingAPIKeysError(Exception):
+
+    def __init__(self, *args: object) -> None:
+        super().__init__(*args)
+
+
+class KeyManager():
+
+    def __init__(self, provider: str) -> None:
+        self.provider = provider
+
+        load_dotenv()
+        api_keys = os.getenv(f"{provider}_API_KEY")
+        if not api_keys:
+            raise MissingAPIKeysError(
+                f"No API keys where found for this provider: {self.provider}")
+        api_queue = []
+        for key in api_keys.split(','):
+            api_queue.append((time.time(), key.strip()))
+
+        heapq.heapify(api_queue)
+        self.api_queue = api_queue
+
+    def get_key(self) -> str | None:
+        if not self.api_queue or self.api_queue[0][0] > time.time():
+            return None
+        return self.api_queue[0][1]
+
+    def cd_key(self, key: str, retry_after: float) -> None:
+        i = 0
+        for i, (_, k) in enumerate(self.api_queue):
+            i += 1
+        _, key = self.api_queue[i]
+        self.api_queue[i] = (retry_after + time.time(), key)
+        heapq.heapify(self.api_queue)
