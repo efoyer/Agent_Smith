@@ -1,12 +1,102 @@
 from ..model import SandboxConfig
 from importlib.abc import MetaPathFinder
 from pathlib import Path
+from typing import Any
 import builtins
 import socket
 
 _native_open = builtins.open
 _native_socket = socket.socket
+_native_getaddrinfo = socket.getaddrinfo
 
+WHITELIST = {
+    # Types de base
+    "bool",
+    "bytearray",
+    "bytes",
+    "complex",
+    "dict",
+    "float",
+    "frozenset",
+    "int",
+    "list",
+    "object",
+    "range",
+    "set",
+    "slice",
+    "str",
+    "tuple",
+    # Fonctions utilitaires et d'introspection sûres
+    "abs",
+    "all",
+    "any",
+    "bin",
+    "callable",
+    "chr",
+    "delattr",
+    "divmod",
+    "enumerate",
+    "filter",
+    "format",
+    "getattr",
+    "hasattr",
+    "hash",
+    "hex",
+    "id",
+    "isinstance",
+    "issubclass",
+    "iter",
+    "len",
+    "map",
+    "max",
+    "min",
+    "next",
+    "oct",
+    "ord",
+    "pow",
+    "print",
+    "property",
+    "repr",
+    "reversed",
+    "round",
+    "setattr",
+    "sorted",
+    "sum",
+    "super",
+    "zip",
+    # Moteur interne Python et constantes
+    "__build_class__",
+    "__import__",
+    "True",
+    "False",
+    "None",
+    # Exceptions courantes
+    "ArithmeticError",
+    "AssertionError",
+    "AttributeError",
+    "BaseException",
+    "BufferError",
+    "EOFError",
+    "Exception",
+    "FileNotFoundError",
+    "ImportError",
+    "IndexError",
+    "KeyError",
+    "LookupError",
+    "MemoryError",
+    "NameError",
+    "OSError",
+    "OverflowError",
+    "PermissionError",
+    "RecursionError",
+    "RuntimeError",
+    "StopIteration",
+    "SyntaxError",
+    "TypeError",
+    "UnboundLocalError",
+    "ValueError",
+    "ZeroDivisionError",
+}
 
 class ValidImport(MetaPathFinder):
     def __init__(self, config: SandboxConfig):
@@ -23,7 +113,7 @@ class ValidImport(MetaPathFinder):
         raise ImportError(f"Importing the '{fullname}' module is prohibited by the sandbox security policy."
                           f"Authorized module: {allowed_str}")
 
-def validate_path(filepath, config: SandboxConfig):
+def _validate_path(filepath, config: SandboxConfig):
     if isinstance(filepath, Path):
         abs_path = filepath.resolve()
     else:
@@ -46,7 +136,7 @@ def get_safe_open(config: SandboxConfig):
         closefd=True,
         opener=None,
     ):
-        abs_path = validate_path(filepath=file, config=config)
+        abs_path = _validate_path(filepath=file, config=config)
         return _native_open(file=abs_path,
                             mode=mode,
                             buffering=buffering,
@@ -64,7 +154,21 @@ def _block_network(*args, **kwargs):
 
 def disable_network():
     socket.socket = _block_network
+    socket.getaddrinfo = _block_network
 
 def restore_network():
     socket.socket = _native_socket
+    socket.getaddrinfo = _native_getaddrinfo
 
+
+
+def get_sandbox_builtins(config: SandboxConfig):
+    safe_builtins = {}
+    for key in WHITELIST:
+        if key in builtins.__dict__:
+            safe_builtins[key] = builtins.__dict__[key]
+    safe_builtins["open"] = get_safe_open(config)
+    return safe_builtins
+    
+    
+        
