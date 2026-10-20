@@ -1,6 +1,10 @@
 from ..model import SandboxConfig
 from importlib.abc import MetaPathFinder
 from pathlib import Path
+import builtins
+
+_native_open = builtins.open
+
 
 class ValidImport(MetaPathFinder):
     def __init__(self, config: SandboxConfig):
@@ -17,11 +21,37 @@ class ValidImport(MetaPathFinder):
         raise ImportError(f"Importing the '{fullname}' module is prohibited by the sandbox security policy."
                           f"Authorized module: {allowed_str}")
 
-def validate_path(filepath_str: str, config: SandboxConfig):
-    abs_path = Path(filepath_str).resolve()
+def validate_path(filepath, config: SandboxConfig):
+    if isinstance(filepath, Path):
+        abs_path = filepath.resolve()
+    else:
+        abs_path = Path(filepath).resolve()
     for d in config.allowed_directories:
         if abs_path.is_relative_to(Path(d).resolve()):
             return abs_path
     allowed_str = ", ".join(config.allowed_directories)
     raise PermissionError(f"Access denied for path '{abs_path}'. "
                           f"It is outside the allowed sandbox directories: [{allowed_str}].")
+
+def get_safe_open(config: SandboxConfig):
+    def safe_open(
+        file,
+        mode="r",
+        buffering=-1,
+        encoding=None,
+        errors=None,
+        newline=None,
+        closefd=True,
+        opener=None,
+    ):
+        abs_path = validate_path(filepath=file, config=config)
+        return _native_open(file=abs_path,
+                            mode=mode,
+                            buffering=buffering,
+                            encoding=encoding,
+                            errors=errors,
+                            newline=newline,
+                            closefd=closefd,
+                            opener=opener)
+
+    return safe_open
