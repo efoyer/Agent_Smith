@@ -35,7 +35,7 @@ class KeyManager():
     def cd_key(self, key: str, retry_after: float) -> None:
         i = 0
         for i, (_, k) in enumerate(self.api_queue):
-            i += 1
-        _, key = self.api_queue[i]
-        self.api_queue[i] = (retry_after + time.time(), key)
-        heapq.heapify(self.api_queue)
+            if k == key:
+                self.api_queue[i] = (time.time() + retry_after, key)
+                heapq.heapify(self.api_queue)
+                break

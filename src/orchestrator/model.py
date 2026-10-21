@@ -2,6 +2,7 @@ from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import List, Optional
 
+
 class StepMetrics(BaseModel):
     """Metrics for a single agent step.
     Each step corresponds to one LLM generate -> sandbox execute cycle.
@@ -19,6 +20,7 @@ class StepMetrics(BaseModel):
     sandbox_input: str = Field(default="", description="Python code sent to the sandbox for execution")
     sandbox_output: str = Field(default="", description="Sandbox execution result (stdout/stderr/error message)")
     retries: int = Field(default=0, description="Number of LLM API retries before getting a successful response (0 = first attempt succeeded)")
+
 
 class SolutionOutput(BaseModel):
     """Output from student solution, required format for evaluation.
@@ -39,6 +41,7 @@ class SolutionOutput(BaseModel):
     system_prompt: str = Field(default="", description="Full system prompt sent to the LLM (for provenance checking)")
     error: Optional[str] = Field(default=None, description="Error message if the agent failed (None if successful)")
     timestamp: str = Field(default_factory=lambda: datetime.now().isoformat(), description="ISO 8601 timestamp of when the solution was produced")
+
 
 class SandboxConfig(BaseModel):
     """Sandbox configuration for student solutions.
