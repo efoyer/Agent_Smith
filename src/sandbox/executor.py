@@ -1,12 +1,11 @@
-from ..model import SandboxConfig
-from .security import disable_network, get_sandbox_builtins, ValidImport
+from model import SandboxConfig
+from .security import disable_network, get_sandbox_builtins, check_code_safety, ValidImport
 from contextlib import redirect_stderr, redirect_stdout
 import resource
 import multiprocessing
 import sys
 import io
-
-
+import traceback
 
 def _limit_memory(config: SandboxConfig):
     max_memory = config.max_memory_mb * 1024 * 1024
@@ -23,13 +22,20 @@ def _sandbox_worker(code: str, config: SandboxConfig, queue: multiprocessing.Que
     with redirect_stdout(exit_buffer), redirect_stderr(error_buffer):
         try:
             exec(code, exec_globals)
-        except Exception as e:
-            queue.put({"success": False, "error": (f"{type(e).__name__}: {e}\n{error_buffer.getvalue()}"), "output": exit_buffer.getvalue()})
+        except Exception:
+            exc_trace = traceback.format_exc()
+            if error_buffer.getvalue():
+                exc_trace += f"\n{error_buffer.getvalue()}"
+            queue.put({"success": False, "error": (f"{exc_trace}"), "output": exit_buffer.getvalue()})
         else:
             queue.put({"success": True, "output": exit_buffer.getvalue()})
 
 def run_in_sandbox(code: str, config: SandboxConfig):
-    queue = multiprocessing.Queue()
+    test_syntax = check_code_safety(code)
+    if not test_syntax["success"]:
+        return test_syntax
+
+    queue = multiprocessing.SimpleQueue()
     process = multiprocessing.Process(target=_sandbox_worker, args=(code, config, queue))
     process.start()
     process.join(timeout=config.max_execution_time_seconds)

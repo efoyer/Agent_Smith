@@ -1,9 +1,11 @@
-from ..model import SandboxConfig
+from model import SandboxConfig
 from importlib.abc import MetaPathFinder
 from pathlib import Path
-from typing import Any
+from typing import Any  
 import builtins
 import socket
+import ast
+import traceback
 
 _native_open = builtins.open
 _native_socket = socket.socket
@@ -26,7 +28,7 @@ WHITELIST = {
     "slice",
     "str",
     "tuple",
-    # Fonctions utilitaires et d'introspection sûres
+    # Fonctions utilitaires et d'introspection sures
     "abs",
     "all",
     "any",
@@ -97,6 +99,26 @@ WHITELIST = {
     "ValueError",
     "ZeroDivisionError",
 }
+
+BLACKLIST = {
+    "__subclass__",
+    "__globals__",
+    "__code__",
+    "__builtins__",
+    "__base__",
+    "__class__",
+    "__mro__"
+}
+
+
+class SecurityError(Exception):
+    pass
+
+class SecurityVisitor(ast.NodeVisitor):
+    def visit_Attribute(self, node):
+        if node.attr in BLACKLIST:
+            raise SecurityError(f"{node.attr} is not allowed. List of forbidden attributes: {', '.join(BLACKLIST)}")
+        self.generic_visit(node)
 
 class ValidImport(MetaPathFinder):
     def __init__(self, config: SandboxConfig):
@@ -170,5 +192,15 @@ def get_sandbox_builtins(config: SandboxConfig):
     safe_builtins["open"] = get_safe_open(config)
     return safe_builtins
     
-    
-        
+def check_code_safety(code: str):
+    try:
+        tree = ast.parse(code)
+        sv = SecurityVisitor()
+        sv.visit(tree)
+
+    except SyntaxError:
+        return ({"success": False, "error": (f"{traceback.format_exc()}")})
+    except SecurityError as e:
+        return ({"success": False, "error": str(e)})
+    else:
+        return ({"success": True, "output": "Valid syntax."})
