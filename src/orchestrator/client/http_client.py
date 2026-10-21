@@ -1,6 +1,9 @@
 import httpx
+import logging
 import time
 from orchestrator.client import KeyManager
+
+logger = logging.getLogger(__name__)
 
 
 class HttpClient():
@@ -10,9 +13,9 @@ class HttpClient():
             super().__init__(*args)
 
     def __init__(self) -> None:
-        self.Metrics = {}
         self.provider = None
         self.key_manager = None
+        self._client = httpx.Client(timeout=30.0)
 
     def create_body(self,
                     model_name: str,
@@ -20,28 +23,30 @@ class HttpClient():
                     key_manager: KeyManager,
                     temperature: float = 0.2):
 
+        if not key_manager:
+            raise self.HttpClientError("No API key could be found")
         api_key = key_manager.get_key()
         if not api_key:
-            raise self.HttpClientError(f"Could not find API valid keys for this provider ({key_manager.provider})")
+            raise self.HttpClientError(f"Could not find valid API keys for this provider ({key_manager.provider})")
 
-        body = {
+        return {
             'header': {"Authorization": f"Bearer {api_key}"},
             'payload': {'model': model_name, 'messages': query, 'temperature': temperature},
-            'api': api_key
+            'api_key': api_key
         }
-
-        return body
 
     def post_request(self,
                      URL: str,
                      model_name: str,
                      query: list) -> dict | None:
 
-        cur_request_metric = {}
-        cur_request_metric['model_name'] = model_name
-        cur_request_metric['api_url'] = URL
+        cur_request_metric = {
+            'model_name': model_name,
+            'api_url': URL,
+            'retries': 0,
+        }
 
-        provider = URL.strip("https://").split(".")[0].upper()
+        provider = URL.removeprefix("https://").split(".")[0].upper()
 
         if self.provider != provider:
             self.provider = provider
@@ -53,11 +58,10 @@ class HttpClient():
 
         debut = time.perf_counter()
 
-        response = httpx.post(
+        response = self._client.post(
             URL,
             headers=body['header'],
             json=body['payload'],
-            timeout=30.0
         )
         cur_request_metric['request_time_ms'] = (time.perf_counter() - debut) * 1000
 
@@ -66,19 +70,18 @@ class HttpClient():
             usage = data.get('usage')
 
             content = data["choices"][0]["message"].get("content", "")
-            tool_calls = data["choices"][0]["message"].get("tool_calls", "")
 
             cur_request_metric['llm_output'] = content if content else ""
-            cur_request_metric['tool_calls'] = tool_calls if tool_calls else ""
             if usage:
-                cur_request_metric['input_tokens'] = usage.get("prompt_tokens")
-                cur_request_metric['output_tokens'] = usage.get("total_tokens")
+                cur_request_metric['input_tokens'] = usage.get("prompt_tokens", 0)
+                cur_request_metric['output_tokens'] = usage.get("completion_tokens", 0)
 
-            return (cur_request_metric)
+            return cur_request_metric
 
         elif response.status_code == 401:
-            key_m.cd_key(body['api'], 30)
+            key_m.cd_key(body['api_key'], 30)
             cur_request_metric['retries'] += 1
             raise self.HttpClientError(response.text)
 
+        logger.warning("API returned status %d: %s", response.status_code, response.text)
         return None

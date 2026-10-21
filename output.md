@@ -1,22 +1,12 @@
 ```python
-def search_tree(root: TreeNode | None, x: int) -> bool:
+def est_pair(n: int) -> bool:
     """
-    Searches for a value in a binary tree.
+    Cette fonction vérifie si un entier est pair ou non.
 
     Args:
-    root: The root of the binary tree.
-    x: The value to search for.
+        n (int): L'entier à vérifier.
 
     Returns:
-    True if the value is found, False otherwise.
+        bool: True si l'entier est pair, False sinon.
     """
-    if root is None:
-        # If the tree is empty, the value is not present.
-        return False
-    
-    # If the current node's value matches the target, return True.
-    if root.val == x:
-        return True
-    
-    # Recursively search the left and right subtrees.
-    return search_tree(root.left, x) or search_tree(root.right, x)
+    return n % 2 == 0
