@@ -58,7 +58,6 @@ class HttpLLMClient:
 
     def _call_prompt_fallback(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
         """Mode B: Compatible with 100% of models (injects tools as plain text into the prompt)."""
-        # 1. Convert history to retain only universal roles (system, user, assistant)
         fallback_messages = self._convert_messages_for_fallback(messages, tools_schema)
 
         response = self.client.chat.completions.create(
