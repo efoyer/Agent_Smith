@@ -1,4 +1,4 @@
-from orchestrator.client import HttpClient
+from orchestrator.client import HttpLLMClient, KeyManager
 from orchestrator.model import StepMetrics, SolutionOutput
 import logging
 import time
@@ -37,46 +37,62 @@ class Orchestrator:
         Always close both the code block (```) and the </final_answer> tag.
         """
 
-    def run(self, model_name: str, user_prompt: str, URL: str, loops: int = 5) -> SolutionOutput | None:
+    def run(self, model_name: str,
+            user_prompt: str,
+            tools_schema: list,
+            available_tools: dict,
+            URL: str,
+            iter: int = 5,
+            ) -> SolutionOutput | None:
 
         start_time = time.perf_counter()
 
-        prompt = [
+        provider = URL.removeprefix("https://").split(".")[0].upper()
+
+        cur_key_man = KeyManager(provider)
+        api_key = cur_key_man.get_key()
+
+        if not api_key:
+            raise cur_key_man.NoAPIKeysProvided
+
+        messages = [
             {"role": "system", "content": self.system_prompt},
             {"role": "user", "content": user_prompt},
         ]
 
         metric_logs: list[StepMetrics] = []
-        http_cli = HttpClient()
+        http_cli = HttpLLMClient(URL, api_key, model_name)
 
         solved = False
-        for i in range(loops):
-            try:
-                response = http_cli.post_request(URL, model_name, prompt)
-                if not response:
-                    logger.warning("Empty response at step %d", i)
-                    continue
-                llm_output = response['llm_output']
-                response['step'] = i
-                metric_logs.append(StepMetrics.model_validate(response))
+        for i in range(iter):
+            turn = http_cli.generate(messages, tools_schema)
 
-                if FINAL_ANSWER_RE.search(llm_output):
-                    prompt.append({"role": "assistant", "content": llm_output})
-                    solved = True
-                    break
+            if not turn.tool_calls:
+                return turn.text
 
-                prompt.append({"role": "assistant", "content": llm_output})
-                if i > 0:
-                    prompt.append({"role": "user", "content": FORMAT_ERROR_MSG})
+            messages.append({
+                "role": "assistant",
+                "content": turn.text,
+                "tool_calls": [
+                    {
+                        "id": tc.id,
+                        "type": "function",
+                        "function": {"name": tc.name, "arguments": json.dumps(tc.arguments)}
+                    } for tc in turn.tool_calls
+                ],
+                "tool_calls_internal": turn.tool_calls # Utilisé si le mode Fallback s'active
+            })
 
-            except HttpClient.HttpClientError as e:
-                logger.error("HTTP error: %s", e)
-                raise
-            except Exception as e:
-                logger.error("Unexpected error at step %d: %s", i, e)
-
-            if i < loops - 1:
-                time.sleep(2)
+            for tc in turn.tool_calls:
+                func = available_tools.get(tc.name)
+                output = func(**tc.arguments) if func else f"Outil {tc.name} introuvable."
+                
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tc.id,
+                    "name": tc.name,
+                    "content": str(output)
+                })
 
         if not metric_logs:
             logger.error("No successful LLM calls were made")

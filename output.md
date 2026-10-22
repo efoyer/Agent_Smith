@@ -1,7 +1,7 @@
 ```python
 def est_pair(n: int) -> bool:
     """
-    Cette fonction vérifie si un entier est pair ou non.
+    Cette fonction vérifie si un entier est pair.
 
     Args:
         n (int): L'entier à vérifier.

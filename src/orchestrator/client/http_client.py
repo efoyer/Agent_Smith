@@ -1,87 +1,112 @@
-import httpx
-import logging
-import time
-from orchestrator.client import KeyManager
+import json
+import re
+import uuid
+from dataclasses import dataclass, field
+from typing import List, Dict, Any, Optional
+from openai import OpenAI, APIError
 
-logger = logging.getLogger(__name__)
+
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    arguments: Dict[str, Any]
 
 
-class HttpClient():
+@dataclass
+class AgentTurn:
+    text: Optional[str] = None
+    tool_calls: List[ToolCall] = field(default_factory=list)
 
-    class HttpClientError(Exception):
-        def __init__(self, *args: object) -> None:
-            super().__init__(*args)
 
-    def __init__(self) -> None:
-        self.provider = None
-        self.key_manager = None
-        self._client = httpx.Client(timeout=30.0)
+class HttpLLMClient:
 
-    def create_body(self,
-                    model_name: str,
-                    query: list,
-                    key_manager: KeyManager,
-                    temperature: float = 0.2):
+    def __init__(self, base_url: str, api_key: str, model: str):
+        self.client = OpenAI(base_url=base_url, api_key=api_key)
+        self.model = model
+        self.supports_native_tools = True
 
-        if not key_manager:
-            raise self.HttpClientError("No API key could be found")
-        api_key = key_manager.get_key()
-        if not api_key:
-            raise self.HttpClientError(f"Could not find valid API keys for this provider ({key_manager.provider})")
+    def generate(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
+        """Tries native tool calling, falling back to XML/JSON prompt injection if unsupported."""
+        if self.supports_native_tools:
+            try:
+                return self._call_native_tools(messages, tools_schema)
+            except APIError as e:
+                print(f"Current model '{self.model}' does not support native tool_calls ({e.status_code}). Falling back to tool injection!")
+                self.supports_native_tools = False
 
-        return {
-            'header': {"Authorization": f"Bearer {api_key}"},
-            'payload': {'model': model_name, 'messages': query, 'temperature': temperature},
-            'api_key': api_key
-        }
+        return self._call_prompt_fallback(messages, tools_schema)
 
-    def post_request(self,
-                     URL: str,
-                     model_name: str,
-                     query: list) -> dict | None:
-
-        cur_request_metric = {
-            'model_name': model_name,
-            'api_url': URL,
-            'retries': 0,
-        }
-
-        provider = URL.removeprefix("https://").split(".")[0].upper()
-
-        if self.provider != provider:
-            self.provider = provider
-            self.key_manager = KeyManager(provider)
-
-        key_m = self.key_manager
-
-        body = self.create_body(model_name, query, key_m)
-
-        debut = time.perf_counter()
-
-        response = self._client.post(
-            URL,
-            headers=body['header'],
-            json=body['payload'],
+    def _call_native_tools(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
+        """Mode A: Standard API Tools."""
+        response = self.client.chat.completions.create(
+            model=self.model,
+            messages=messages,
+            tools=tools_schema
         )
-        cur_request_metric['request_time_ms'] = (time.perf_counter() - debut) * 1000
+        msg = response.choices[0].message
 
-        if response.status_code == 200:
-            data = response.json()
-            usage = data.get('usage')
+        parsed_calls = []
+        if msg.tool_calls:
+            for tc in msg.tool_calls:
+                parsed_calls.append(ToolCall(
+                    id=tc.id,
+                    name=tc.function.name,
+                    arguments=json.loads(tc.function.arguments)
+                ))
+        return AgentTurn(text=msg.content, tool_calls=parsed_calls)
 
-            content = data["choices"][0]["message"].get("content", "")
+    def _call_prompt_fallback(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
+        """Mode B: Compatible with 100% of models (injects tools as plain text into the prompt)."""
+        # 1. Convert history to retain only universal roles (system, user, assistant)
+        fallback_messages = self._convert_messages_for_fallback(messages, tools_schema)
 
-            cur_request_metric['llm_output'] = content if content else ""
-            if usage:
-                cur_request_metric['input_tokens'] = usage.get("prompt_tokens", 0)
-                cur_request_metric['output_tokens'] = usage.get("completion_tokens", 0)
+        response = self.client.chat.completions.create(
+            model=self.model,
+            messages=fallback_messages,
+            stop=["</tool_call>"]
+        )
+        raw_text = response.choices[0].message.content or ""
 
-            return cur_request_metric
+        if "<tool_call>" in raw_text and "</tool_call>" not in raw_text:
+            raw_text += "</tool_call>"
 
-        elif response.status_code == 401:
-            key_m.cd_key(body['api_key'], 30)
-            cur_request_metric['retries'] += 1
-            raise self.HttpClientError(response.text)
+        pattern = r"<tool_call>\s*(\{.*?\})\s*</tool_call>"
+        matches = re.findall(pattern, raw_text, re.DOTALL)
 
-        logger.warning("API returned status %d: %s", response.status_code, response.text)
-        return None
+        parsed_calls = []
+        for match in matches:
+            try:
+                data = json.loads(match)
+                parsed_calls.append(ToolCall(
+                    id=f"call_{uuid.uuid4().hex[:8]}",
+                    name=data["name"],
+                    arguments=data.get("arguments", {})
+                ))
+            except Exception as err:
+                print(f"JSON parsing error during fallback: {err}")
+
+        clean_text = re.sub(pattern, "", raw_text, flags=re.DOTALL).strip()
+        return AgentTurn(text=clean_text if not parsed_calls else None, tool_calls=parsed_calls)
+
+    def _convert_messages_for_fallback(self, messages: List[Dict], tools_schema: List[Dict]) -> List[Dict]:
+        """Translates message history and injects tool instructions for models lacking native support."""
+        tools_doc = json.dumps([t["function"] for t in tools_schema], indent=2, ensure_ascii=False)
+        tool_instructions = (
+            f"\n\n### AVAILABLE TOOLS ###\n{tools_doc}\n\n"
+            "To call a tool, reply ONLY with this XML tag containing valid JSON:\n"
+            "<tool_call>\n{\"name\": \"tool_name\", \"arguments\": {\"arg1\": \"value\"}}\n</tool_call>"
+        )
+
+        converted = []
+        for i, m in enumerate(messages):
+            if i == 0 and m["role"] == "system":
+                converted.append({"role": "system", "content": m["content"] + tool_instructions})
+            elif m["role"] == "tool":
+                converted.append({"role": "user", "content": f"[tool result {m['name']}]:\n{m['content']}"})
+            elif m["role"] == "assistant" and "tool_calls_internal" in m:
+                calls_str = "\n".join([f"<tool_call>{json.dumps({'name': c.name, 'arguments': c.arguments})}</tool_call>" for c in m["tool_calls_internal"]])
+                converted.append({"role": "assistant", "content": calls_str})
+            else:
+                converted.append({"role": m["role"], "content": m.get("content", "")})
+        return converted

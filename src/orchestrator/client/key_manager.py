@@ -4,13 +4,11 @@ import heapq
 from dotenv import load_dotenv
 
 
-class MissingAPIKeysError(Exception):
-
-    def __init__(self, *args: object) -> None:
-        super().__init__(*args)
-
-
 class KeyManager():
+
+    class NoAPIKeysProvided(Exception):
+        def __init__(self, *args: object) -> None:
+            super().__init__(*args)
 
     def __init__(self, provider: str) -> None:
         self.provider = provider
@@ -18,7 +16,7 @@ class KeyManager():
         load_dotenv()
         api_keys = os.getenv(f"{provider}_API_KEY")
         if not api_keys:
-            raise MissingAPIKeysError(
+            raise self.NoAPIKeysProvided(
                 f"No API keys where found for this provider: {self.provider}")
         api_queue = []
         for key in api_keys.split(','):
