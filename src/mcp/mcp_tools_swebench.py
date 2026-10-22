@@ -48,10 +48,10 @@ def read_file(filepath: str, start_line: int | None = None, end_line: int | None
         return "not found file"
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
-        if end_line > len(lines):
-            return "end_line is greater than len of file !"
         if end_line is None:
             end_line = len(lines)
+        if end_line > len(lines):
+            return "end_line is greater than len of file !"
     except Exception as e:
         return f"Error: {e}"
     total_lines = len(lines)
