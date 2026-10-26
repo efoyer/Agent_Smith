@@ -85,7 +85,7 @@ def edit_file(filepath: str, old_str: str, new_str: str) -> str:
         if count == 0:
             return "Error: old_str not found in file"
     except Exception as e:
-        return e
+        return f"{e}"
     if old_str not in text:
         return "the string not in file"
     update_str = text.replace(old_str, new_str, 1)
@@ -123,7 +123,7 @@ def search_code(pattern: str, file_pattern: str = "*") -> str:
             for i, line in enumerate(split_line_file, start=1):
                 if pattern in line:
                     abs_path = x.resolve()
-                    lst.append(f"{abs_path}: {i} {line.strip()}")
+                    lst.append(f"{abs_path}:{i} {line.strip()}")
         except Exception:
             continue
     if not lst:
@@ -171,7 +171,7 @@ def find_references(name: str, filepath: str, line: int) -> str:
         try:
             split_line_text = x.read_text(encoding="utf-8", errors="replace").splitlines()
             for i, line_t in enumerate(split_line_text, start=1):
-                if x.resolve() == filepath and i == line:
+                if x.resolve() == _resolve_path(filepath) and i == line:
                     continue
                 else:
                     if name in line_t:
