@@ -3,7 +3,7 @@ name = "agent-smith"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.10.0, <3.11"
 dependencies = [
     "mcp<2",
     "python-dotenv>=1.0.0",
