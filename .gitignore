@@ -1,1 +1,5 @@
 .python-version
+<<<<<<< Updated upstream
+=======
+__pycache__/
+>>>>>>> Stashed changes
