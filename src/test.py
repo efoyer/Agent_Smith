@@ -2,19 +2,19 @@ from orchestrator import Orchestrator
 
 if __name__ == "__main__":
     model = "meta-llama/llama-3.2-3b-instruct"
-    user_prompt = "Print a random sentence using the provided tools and"
+    user_prompt = "Run a simple program to find prime numbers in python"
     URL = "https://openrouter.ai/api/v1"
 
     TOOLS_SCHEMA = [
         {
             "type": "function",
             "function": {
-                "name": "print",
-                "description": "prints a string in the terminal",
+                "name": "python_code",
+                "description": "Run the given code in a python sandbox",
                 "parameters": {
                     "type": "string",
-                    "required": ["s"],
-                    "description": "String to be printed"
+                    "required": ["code"],
+                    "description": "code to be run in the sanbox"
                 }
             }
         }
@@ -25,12 +25,12 @@ if __name__ == "__main__":
         return(len(s))
 
     AVAILABLE_TOOLS = {
-        "print": llm_print
+        "python_code": "python_code"
     }
 
     orch = Orchestrator()
 
-    orch.run(model, user_prompt, TOOLS_SCHEMA, AVAILABLE_TOOLS, URL)
+    print(f"Final Answer: {orch.run(model, user_prompt, TOOLS_SCHEMA, AVAILABLE_TOOLS, URL).solution}")
 
     # try:
     #     orch.run(model, user_prompt, TOOLS_SCHEMA, AVAILABLE_TOOLS, URL)

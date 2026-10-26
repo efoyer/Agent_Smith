@@ -1,5 +1,6 @@
 from orchestrator.client import HttpLLMClient, KeyManager
-from orchestrator.model import StepMetrics, SolutionOutput
+from model import StepMetrics, SolutionOutput, SandboxConfig
+from sandbox import run_in_sandbox
 import logging
 import time
 import re
@@ -21,15 +22,6 @@ class Orchestrator:
         self.system_prompt: str = """You are an expert Python coding agent.
 
         Your task is to solve the given Python programming problem.
-        ONLY When you are ready to give your final solution, you MUST wrap it
-         inside <final_answer> tags with a markdown python code block, exactly like this:
-
-        <final_answer>
-        ```python
-        def example(x: int) -> int:
-            return x * 2
-        ```
-        </final_answer>
 
         Rules:
 
@@ -37,7 +29,9 @@ class Orchestrator:
 
         Always close both the code block (```) and the </final_answer> tag.
 
-        Use the provided tools when needed.
+        Use the provided tools to check for files or test the code before giving your final answer.
+
+        If previous tool checks errors, check the traceback and correct the previous errors 
         """
 
     def run(self, model_name: str,
@@ -89,9 +83,20 @@ class Orchestrator:
 
             for tc in turn.tool_calls:
                 func = available_tools.get(tc.name)
-                output = func(**tc.arguments) if func else f"Outil {tc.name} introuvable."
-                
+
+                sbconfig = SandboxConfig()
+
+                output = run_in_sandbox(code=tc.arguments['code'],
+                                        config=sbconfig) if func else f"Outil {tc.name} introuvable."
+
                 messages.append({
+                    "role": "tool",
+                    "tool_call_id": tc.id,
+                    "name": tc.name,
+                    "content": str(output)
+                })
+
+                print({
                     "role": "tool",
                     "tool_call_id": tc.id,
                     "name": tc.name,

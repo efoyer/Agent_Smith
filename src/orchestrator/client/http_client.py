@@ -96,7 +96,10 @@ class HttpLLMClient:
                     arguments=data.get("arguments", {})
                 ))
             except Exception as err:
-                print(f"JSON parsing error during fallback: {err}")
+                return AgentTurn(input_tokens=input_tokens,
+                                 output_tokens=output_tokens,
+                                 text=f"{err}" if not parsed_calls else None)
+
 
         clean_text = re.sub(pattern, "", raw_text, flags=re.DOTALL).strip()
         return AgentTurn(input_tokens=input_tokens,
