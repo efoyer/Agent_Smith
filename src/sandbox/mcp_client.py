@@ -6,7 +6,18 @@ import shlex
 import os
 
 class MCPClient:
+    """Bridge between synchronous Python execution and asynchronous MCP servers.
+
+    Runs an asyncio event loop inside a dedicated background daemon thread to manage
+    stdio communication with an external Model Context Protocol (MCP) server.
+    """
     def __init__(self, command: str):
+        """Initializes the MCPClient instance.
+
+        Args:
+            command (str): Command line string used to launch the MCP server subprocess
+                (e.g., ``python3 -m mcp_tools_swebench``).
+        """
         self.loop = asyncio.new_event_loop()
         self.thread = None
         self.session = None
@@ -16,14 +27,21 @@ class MCPClient:
         self._ready_event = asyncio.Event()
 
     def _start_loop(self):
+        """Runs the asyncio event loop indefinitely within the dedicated background thread."""
         asyncio.set_event_loop(self.loop)
         self.loop.run_forever()
 
     def start(self):
+        """Spawns and starts the background daemon thread running the asyncio loop."""
         self.thread = threading.Thread(target=self._start_loop, daemon=True)
         self.thread.start()
 
     async def _connect_async(self):
+        """Asynchronously establishes the stdio connection with the MCP server.
+
+        Initializes the session, fetches available tools, generates synchronous wrapper
+        functions for each tool, and waits until a stop signal is triggered.
+        """
         command, *args = shlex.split(self.command)
         server_params = StdioServerParameters(command=command, args=args, env=dict(os.environ))
         async with stdio_client(server_params) as (read, write):
@@ -38,6 +56,15 @@ class MCPClient:
                 await self._stop_event.wait()
 
     def _make_wrapper(self, tool_name):
+        """Creates a synchronous wrapper function for an asynchronous MCP tool call.
+
+        Args:
+            tool_name (str): The name of the target MCP tool to wrap.
+
+        Returns:
+            Callable[..., str]: A synchronous closure executing the async tool call
+            thread-safely and returning the text result.
+        """
         def wrapper(**kwargs):
             coroutine = self.session.call_tool(tool_name, arguments=kwargs)
             ftr = asyncio.run_coroutine_threadsafe(coroutine, self.loop)
@@ -48,6 +75,7 @@ class MCPClient:
         return wrapper
 
     def connect(self):
+        """Starts the background thread, initiates async connection, and blocks until ready."""
         self.start()
         asyncio.run_coroutine_threadsafe(self._connect_async(), self.loop)
         async def wait_ready():
@@ -56,6 +84,7 @@ class MCPClient:
         ftr.result()
 
     def stop(self):
+        """Thread-safely stops the MCP session, shuts down the event loop, and joins thread."""
         if self._stop_event:
             self.loop.call_soon_threadsafe(self._stop_event.set)
         self.loop.call_soon_threadsafe(self.loop.stop)

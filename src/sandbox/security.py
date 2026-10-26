@@ -114,16 +114,47 @@ class SecurityError(Exception):
     pass
 
 class SecurityVisitor(ast.NodeVisitor):
+    """AST Node Visitor that inspects code structure for dangerous attribute access."""
     def visit_Attribute(self, node):
+        """Visits attribute access nodes and blocks access to blacklisted dunder attributes.
+
+        Args:
+            node (ast.Attribute): The AST node representing an attribute access
+                (e.g., `obj.__class__`).
+
+        Raises:
+            SecurityError: If the accessed attribute is present in `BLACKLIST`.
+        """
         if node.attr in BLACKLIST:
             raise SecurityError(f"{node.attr} is not allowed. List of forbidden attributes: {', '.join(BLACKLIST)}")
         self.generic_visit(node)
 
+
 class ValidImport(MetaPathFinder):
+    """Meta path finder that intercepts module imports to enforce an import allowlist."""
     def __init__(self, config: SandboxConfig):
+        """Initializes the import finder with the provided sandbox configuration.
+
+        Args:
+            config (SandboxConfig): Sandbox configuration containing `authorized_imports`.
+        """
         self.config = config
 
     def find_spec(self, fullname, path, target = None):
+        """Checks whether a module import request is allowed by the sandbox policy.
+
+        Args:
+            fullname (str): Fully qualified name of the module being imported.
+            path (Any, optional): Path entries for module search. Defaults to None.
+            target (Any, optional): Target module object. Defaults to None.
+
+        Returns:
+            ModuleSpec | None: Returns `None` to pass import resolution to default finders
+            if authorized.
+
+        Raises:
+            ImportError: If the requested module is not present in `authorized_imports`.
+        """
         parts = fullname.split(".")
         for i in range(1, len(parts) + 1):
             libname = ".".join(parts[:i])
@@ -135,6 +166,18 @@ class ValidImport(MetaPathFinder):
                           f"Authorized module: {allowed_str}")
 
 def _validate_path(filepath, config: SandboxConfig):
+    """Validates that a file path falls within allowed sandbox directories.
+
+    Args:
+        filepath (str | Path): Path to validate.
+        config (SandboxConfig): Sandbox configuration containing `allowed_directories`.
+
+    Returns:
+        Path: Resolved absolute path if valid.
+
+    Raises:
+        PermissionError: If the resolved path is outside all allowed directories.
+    """
     if isinstance(filepath, Path):
         abs_path = filepath.resolve()
     else:
@@ -147,6 +190,14 @@ def _validate_path(filepath, config: SandboxConfig):
                           f"It is outside the allowed sandbox directories: [{allowed_str}].")
 
 def get_safe_open(config: SandboxConfig):
+    """Creates a sandboxed replacement for the built-in `open` function.
+
+    Args:
+        config (SandboxConfig): Sandbox configuration for path validation.
+
+    Returns:
+        Callable[..., Any]: A restricted `open` function that enforces path restrictions.
+    """
     def safe_open(
         file,
         mode="r",
@@ -171,19 +222,30 @@ def get_safe_open(config: SandboxConfig):
 
 
 def _block_network(*args, **kwargs):
+    """Helper callback that unconditionally raises a `PermissionError` on network calls."""
     raise PermissionError("Network access is disabled in the sandbox policy.")
 
 def disable_network():
+    """Monkey-patches `socket.socket` and `socket.getaddrinfo` to block all outgoing network connections."""
     socket.socket = _block_network
     socket.getaddrinfo = _block_network
 
 def restore_network():
+    """Restores original native socket implementations."""
     socket.socket = _native_socket
     socket.getaddrinfo = _native_getaddrinfo
 
 
 
 def get_sandbox_builtins(config: SandboxConfig):
+    """Constructs a restricted `__builtins__` dictionary containing only whitelisted functions.
+
+    Args:
+        config (SandboxConfig): Sandbox configuration used to generate the restricted `open` wrapper.
+
+    Returns:
+        dict[str, Any]: A safe built-in namespace dictionary.
+    """
     safe_builtins = {}
     for key in WHITELIST:
         if key in builtins.__dict__:
@@ -192,6 +254,15 @@ def get_sandbox_builtins(config: SandboxConfig):
     return safe_builtins
     
 def check_code_safety(code: str):
+    """Performs static code safety checks using AST parsing and visitor validation.
+
+    Args:
+        code (str): Python source code string to analyze.
+
+    Returns:
+        dict[str, Any]: Dictionary containing execution status (`success`),
+        and error trace or validation output.
+    """
     try:
         tree = ast.parse(code)
         sv = SecurityVisitor()
