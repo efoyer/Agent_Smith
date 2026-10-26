@@ -1,2 +1,2 @@
-def main() -> None:
-    print("Hello from agent-smith!")
+# def main() -> None:
+#     print("Hello from agent-smith!")
