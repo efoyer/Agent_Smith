@@ -3,6 +3,7 @@ from orchestrator.model import StepMetrics, SolutionOutput
 import logging
 import time
 import re
+import json
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +21,7 @@ class Orchestrator:
         self.system_prompt: str = """You are an expert Python coding agent.
 
         Your task is to solve the given Python programming problem.
-        When you are ready to give your final solution, you MUST wrap it
+        ONLY When you are ready to give your final solution, you MUST wrap it
          inside <final_answer> tags with a markdown python code block, exactly like this:
 
         <final_answer>
@@ -35,6 +36,8 @@ class Orchestrator:
         Do not add any text before or after the <final_answer> block.
 
         Always close both the code block (```) and the </final_answer> tag.
+
+        Use the provided tools when needed.
         """
 
     def run(self, model_name: str,
@@ -44,7 +47,6 @@ class Orchestrator:
             URL: str,
             iter: int = 5,
             ) -> SolutionOutput | None:
-
         start_time = time.perf_counter()
 
         provider = URL.removeprefix("https://").split(".")[0].upper()
@@ -65,10 +67,12 @@ class Orchestrator:
 
         solved = False
         for i in range(iter):
+            request_start = time.perf_counter_ns()
             turn = http_cli.generate(messages, tools_schema)
+            request_time = (start_time - time.perf_counter_ns()) / 1000
 
-            if not turn.tool_calls:
-                return turn.text
+            # if not turn.tool_calls:
+            #     return turn.text
 
             messages.append({
                 "role": "assistant",
@@ -80,7 +84,7 @@ class Orchestrator:
                         "function": {"name": tc.name, "arguments": json.dumps(tc.arguments)}
                     } for tc in turn.tool_calls
                 ],
-                "tool_calls_internal": turn.tool_calls # Utilisé si le mode Fallback s'active
+                "tool_calls_internal": turn.tool_calls
             })
 
             for tc in turn.tool_calls:
@@ -93,6 +97,17 @@ class Orchestrator:
                     "name": tc.name,
                     "content": str(output)
                 })
+
+            metric_logs.append(StepMetrics(
+                step=i,
+                input_tokens=turn.input_tokens,
+                output_tokens=turn.output_tokens,
+                request_time_ms=request_time,
+                api_url=URL,
+                model_name=model_name,
+                llm_output=turn.text if turn.text else "",
+            ))
+
 
         if not metric_logs:
             logger.error("No successful LLM calls were made")

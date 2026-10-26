@@ -15,8 +15,11 @@ class ToolCall:
 
 @dataclass
 class AgentTurn:
+    input_tokens: int
+    output_tokens: int
     text: Optional[str] = None
     tool_calls: List[ToolCall] = field(default_factory=list)
+    retries: int = 0
 
 
 class HttpLLMClient:
@@ -44,6 +47,9 @@ class HttpLLMClient:
             messages=messages,
             tools=tools_schema
         )
+
+        input_tokens = response.usage.prompt_tokens
+        output_tokens = response.usage.completion_tokens
         msg = response.choices[0].message
 
         parsed_calls = []
@@ -54,7 +60,10 @@ class HttpLLMClient:
                     name=tc.function.name,
                     arguments=json.loads(tc.function.arguments)
                 ))
-        return AgentTurn(text=msg.content, tool_calls=parsed_calls)
+        return AgentTurn(input_tokens=input_tokens,
+                         output_tokens=output_tokens,
+                         text=msg.content,
+                         tool_calls=parsed_calls)
 
     def _call_prompt_fallback(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
         """Mode B: Compatible with 100% of models (injects tools as plain text into the prompt)."""
@@ -66,6 +75,9 @@ class HttpLLMClient:
             messages=fallback_messages,
             stop=["</tool_call>"]
         )
+
+        input_tokens = response.usage.prompt_tokens
+        output_tokens = response.usage.completion_tokens
         raw_text = response.choices[0].message.content or ""
 
         if "<tool_call>" in raw_text and "</tool_call>" not in raw_text:
@@ -87,7 +99,10 @@ class HttpLLMClient:
                 print(f"JSON parsing error during fallback: {err}")
 
         clean_text = re.sub(pattern, "", raw_text, flags=re.DOTALL).strip()
-        return AgentTurn(text=clean_text if not parsed_calls else None, tool_calls=parsed_calls)
+        return AgentTurn(input_tokens=input_tokens,
+                         output_tokens=output_tokens,
+                         text=clean_text if not parsed_calls else None,
+                         tool_calls=parsed_calls)
 
     def _convert_messages_for_fallback(self, messages: List[Dict], tools_schema: List[Dict]) -> List[Dict]:
         """Translates message history and injects tool instructions for models lacking native support."""

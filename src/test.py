@@ -2,31 +2,37 @@ from orchestrator import Orchestrator
 
 if __name__ == "__main__":
     model = "meta-llama/llama-3.2-3b-instruct"
-    user_prompt = "Écris une fonction `est_pair(n: int) -> bool` qui renvoie True si l'entier n est pair, et False sinon."
-    URL = "https://openrouter.ai/api/v1/chat/completions"
+    user_prompt = "Print a random sentence using the provided tools and"
+    URL = "https://openrouter.ai/api/v1"
 
     TOOLS_SCHEMA = [
         {
             "type": "function",
             "function": {
-                "name": "final_answer",
-                "description": "Stops the generation loops",
+                "name": "print",
+                "description": "prints a string in the terminal",
                 "parameters": {
-                    "type": "object",
-                    "required": ["code"],
-                    "description": "The code that answer the user prompt"
+                    "type": "string",
+                    "required": ["s"],
+                    "description": "String to be printed"
                 }
             }
         }
     ]
 
+    def llm_print(s: str):
+        print(f"\nLLM Says: {s}\n")
+        return(len(s))
+
     AVAILABLE_TOOLS = {
-        "read_file": exit()
+        "print": llm_print
     }
 
     orch = Orchestrator()
 
-    try:
-        orch.run(model, user_prompt, TOOLS_SCHEMA, AVAILABLE_TOOLS, URL)
-    except Exception as e:
-        print(e)
+    orch.run(model, user_prompt, TOOLS_SCHEMA, AVAILABLE_TOOLS, URL)
+
+    # try:
+    #     orch.run(model, user_prompt, TOOLS_SCHEMA, AVAILABLE_TOOLS, URL)
+    # except Exception as e:
+    #     print(e)
