@@ -100,7 +100,7 @@ class Orchestrator:
                 ]
             })
 
-            print(f"Response:\n{messages[-1]["content"]}\n\n")
+            print(f"Response:\n{messages[-1]['content']}\n\n")
 
             if not turn.tool_calls:
                 # No tool calls made; if answer provided or finished, check for final answer
