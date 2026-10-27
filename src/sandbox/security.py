@@ -345,16 +345,16 @@ def restore_network():
     for attr, orig_func in _native_socket_attrs.items():
         _native_setattr(socket, attr, orig_func)
 
-def _safe_getattr(object, name, default=None):
+def _safe_getattr(object, name, *args):
     if name in BLACKLIST:
         raise SecurityError(f"Access to attribute '{name}' is forbidden via getattr.")
-    return  _native_getattr(object, name, default)
+    return  _native_getattr(object, name, *args)
 
-def _safe_setattr(object, name, value):
+def _safe_setattr(object, name, *args):
     if name in BLACKLIST:
         raise SecurityError(f"Access to attribute '{name}' is forbidden via setattr.")
-    return _native_setattr(object, name, value)
-    
+    return _native_setattr(object, name, *args)
+
 def get_safe_import(config: SandboxConfig):
     def safe_import(name, globals=None, locals=None, fromlist=(), level=0):
         parts = name.split(".")

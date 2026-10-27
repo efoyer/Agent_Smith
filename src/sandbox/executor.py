@@ -26,6 +26,18 @@ def _trunc_output(text: str, max_chars: int = MAX_OUTPUT_CHARS):
         return text[:max_chars] + "\n[Output truncated due to size limit]"
     return text
 
+def _trunc_error(text: str, max_chars: int = MAX_OUTPUT_CHARS):
+    if len(text) > max_chars:
+        return text[max_chars // 2:max_chars] + text[:max_chars // 2] + "\n[Error output truncated due to size limit]"
+    return text
+
+class FinalAnswerException(BaseException):
+    def __init__(self, value):
+        self.value = value
+    
+    def final_answer(self, val):
+        raise FinalAnswerException(str(val))
+
 def _sandbox_worker(code: str, config: SandboxConfig, queue: multiprocessing.Queue, mcp_command):
     """Executes Python code in a dedicated subprocess under security constraints.
 
@@ -56,6 +68,8 @@ def _sandbox_worker(code: str, config: SandboxConfig, queue: multiprocessing.Que
         secure_module(config)
         sys.meta_path.insert(0, ValidImport(config))
         exec_globals = {"__builtins__": get_sandbox_builtins(config)}
+        exec_globals.update({"__name__": "__main__"})
+        exec_globals.update({"final_answer": FinalAnswerException.final_answer})
         if client is not None:
             exec_globals.update(client.tools)
 
@@ -63,15 +77,29 @@ def _sandbox_worker(code: str, config: SandboxConfig, queue: multiprocessing.Que
             try:
                 queue.put("READY")
                 exec(code, exec_globals)
-            except BaseException:
+            except Exception:
                 exc_trace = traceback.format_exc()
                 if error_buffer.getvalue():
                     exc_trace += f"\n{error_buffer.getvalue()}"
-                queue.put({"success": False, "error": (f"{exc_trace}"), "output": _trunc_output(exit_buffer.getvalue())})
+                out = _trunc_output(exit_buffer.getvalue())
+                queue.put({"success": False, "error": (f"{exc_trace}"), "output": out})
             else:
-                queue.put({"success": True, "output": _trunc_output(exit_buffer.getvalue())})
-    except BaseException as e:
-        queue.put({"success": False, "error": (f"{traceback.format_exc()}"), "output": _trunc_output(exit_buffer.getvalue())})
+                out = _trunc_output(exit_buffer.getvalue())
+                queue.put({"success": True, "output": out})
+    except Exception as e:
+        out = _trunc_output(exit_buffer.getvalue())
+        err = _trunc_error(error_buffer.getvalue() + f"\n{traceback.format_exc()}")
+        queue.put({"success": False, "error": err, "output": out})
+    except FinalAnswerException as fae:
+        queue.put({"success": True, "output": _trunc_output(exit_buffer.getvalue()), "final_answer": fae.value})
+    except KeyboardInterrupt:
+        out = _trunc_output(exit_buffer.getvalue())
+        err = _trunc_error(error_buffer.getvalue() + f"\nExecution interrupted by user.")
+        queue.put({"success": False, "error": err, "output": out})
+    except SystemExit:
+        out = _trunc_output(exit_buffer.getvalue())
+        err = _trunc_error(error_buffer.getvalue() + f"\nExecution terminated via sys.exit().")
+        queue.put({"success": False, "error": err, "output": out})
     finally:
         if client is not None:
             client.stop()
@@ -101,7 +129,7 @@ def run_in_sandbox(code: str, config: SandboxConfig, mcp_command: str = None):
     queue = multiprocessing.SimpleQueue()
     process = multiprocessing.Process(target=_sandbox_worker, args=(code, config, queue, mcp_command))
     process.start()
-    status = queue.get()
+    status = queue.get(timeout=5.0)
     if status == "READY":
         process.join(timeout=config.max_execution_time_seconds)
         if process.is_alive():
