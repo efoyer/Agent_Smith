@@ -1,6 +1,7 @@
-from orchestrator.client import HttpLLMClient, KeyManager
+from orchestrator.client import HttpLLMClient, KeyManager, ToolCallError
 from model import StepMetrics, SolutionOutput, SandboxConfig
 from sandbox import run_in_sandbox
+import dataclasses
 import logging
 import time
 import re
@@ -19,27 +20,33 @@ FORMAT_ERROR_MSG = (
 class Orchestrator:
 
     def __init__(self) -> None:
-        self.system_prompt: str = """You are an expert Python coding agent.
+        self.system_prompt: str = """You are an autonomous Python software engineering agent.
+            Your objective is to solve the given programming problem cleanly and correctly.
 
-        Your task is to solve the given Python programming problem.
+            ### WORKFLOW RULES:
+            1. Tool Usage: Always use your available tools to inspect files, execute scripts, and run tests before finalizing.
+            2. Error Handling: If execution fails or an error is raised, inspect the full traceback, diagnose the root cause, and iterate until the code passes.
+            3. Dependencies: Strictly use the standard library and explicitly authorized modules. Do not import external packages unless specified.
 
-        Rules:
+            ### OUTPUT FORMAT (CRITICAL):
+            - When you are ready to deliver your final solution, format your response EXACTLY as follows:
+            <final_answer>
+            ```python
+            # Your complete, corrected code here
 
-        Do not add any text before or after the <final_answer> block.
+            ```
+            </final_answer>
+            ABSOLUTELY NO text, greetings, explanations, or conversational filler outside the <final_answer>...</final_answer> tags.
+            Do not add any prefix, suffix, or internal chain-of-thought commentary in your final output.
+            Ensure all code fences (```) and XML closing tags (</final_answer>) are properly closed."""
 
-        Always close both the code block (```) and the </final_answer> tag.
-
-        Use the provided tools to check for files or test the code before giving your final answer.
-
-        If previous tool checks errors, check the traceback and correct the previous errors 
-        """
 
     def run(self, model_name: str,
             user_prompt: str,
             tools_schema: list,
             available_tools: dict,
             URL: str,
-            iter: int = 5,
+            iter: int = 2,
             ) -> SolutionOutput | None:
         start_time = time.perf_counter()
 
@@ -62,8 +69,18 @@ class Orchestrator:
         solved = False
         for i in range(iter):
             request_start = time.perf_counter_ns()
-            turn = http_cli.generate(messages, tools_schema)
-            request_time = (start_time - time.perf_counter_ns()) / 1000
+
+            try:
+                turn = http_cli.generate(messages, tools_schema)
+            except ToolCallError as e:
+                messages.append({
+                    "role": "tool",
+                    "content": e,
+                    "tool_calls": []
+                })
+                continue
+
+            request_time = (request_start - time.perf_counter_ns()) / 1000
 
             # if not turn.tool_calls:
             #     return turn.text
@@ -77,8 +94,7 @@ class Orchestrator:
                         "type": "function",
                         "function": {"name": tc.name, "arguments": json.dumps(tc.arguments)}
                     } for tc in turn.tool_calls
-                ],
-                "tool_calls_internal": turn.tool_calls
+                ]
             })
 
             for tc in turn.tool_calls:
@@ -86,22 +102,25 @@ class Orchestrator:
 
                 sbconfig = SandboxConfig()
 
-                output = run_in_sandbox(code=tc.arguments['code'],
-                                        config=sbconfig) if func else f"Outil {tc.name} introuvable."
+                args = tc.arguments
+                if isinstance(args, str):
+                    args = json.loads(args)
 
-                messages.append({
+                print(f"\nTrying to run: \n'{args}'\n")
+
+                output = run_in_sandbox(code=args['code'],
+                                        config=sbconfig,
+                                        mcp_command="python3 -m src.mcp.mcp_tools_mbpp") if func else f"Unknown {tc.name} tool"
+                toolcall_log = {
                     "role": "tool",
                     "tool_call_id": tc.id,
                     "name": tc.name,
                     "content": str(output)
-                })
+                }
 
-                print({
-                    "role": "tool",
-                    "tool_call_id": tc.id,
-                    "name": tc.name,
-                    "content": str(output)
-                })
+                messages.append(toolcall_log)
+
+                print(f"Toolcall log: {toolcall_log}")
 
             metric_logs.append(StepMetrics(
                 step=i,
@@ -140,5 +159,11 @@ class Orchestrator:
 
         with open("output.md", "w") as file:
             file.write(code)
+
+        print("\n"*5)
+        print("="*50)
+        print(json.dumps(messages, indent=4))
+        print("="*50)
+        print("\n"*5)
 
         return solution

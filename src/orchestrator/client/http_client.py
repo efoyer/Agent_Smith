@@ -22,6 +22,10 @@ class AgentTurn:
     retries: int = 0
 
 
+class ToolCallError(Exception):
+    def __init__(self, *args: object) -> None:
+        super().__init__(*args)
+
 class HttpLLMClient:
 
     def __init__(self, base_url: str, api_key: str, model: str):
@@ -67,7 +71,6 @@ class HttpLLMClient:
 
     def _call_prompt_fallback(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
         """Mode B: Compatible with 100% of models (injects tools as plain text into the prompt)."""
-        # 1. Convert history to retain only universal roles (system, user, assistant)
         fallback_messages = self._convert_messages_for_fallback(messages, tools_schema)
 
         response = self.client.chat.completions.create(
@@ -86,6 +89,8 @@ class HttpLLMClient:
         pattern = r"<tool_call>\s*(\{.*?\})\s*</tool_call>"
         matches = re.findall(pattern, raw_text, re.DOTALL)
 
+        clean_text = re.sub(pattern, "", raw_text, flags=re.DOTALL).strip()
+
         parsed_calls = []
         for match in matches:
             try:
@@ -96,12 +101,12 @@ class HttpLLMClient:
                     arguments=data.get("arguments", {})
                 ))
             except Exception as err:
-                return AgentTurn(input_tokens=input_tokens,
-                                 output_tokens=output_tokens,
-                                 text=f"{err}" if not parsed_calls else None)
+                error_msg = (f"ToolCall ('{match[:100]}')"
+                             f" was NOT a valid JSON: {err}" if not parsed_calls else None)
+                print(f"Debug: invalid JSON. ERROR: '{error_msg}'")
+                raise ToolCallError(f"{error_msg}")
 
-
-        clean_text = re.sub(pattern, "", raw_text, flags=re.DOTALL).strip()
+        
         return AgentTurn(input_tokens=input_tokens,
                          output_tokens=output_tokens,
                          text=clean_text if not parsed_calls else None,
@@ -120,10 +125,11 @@ class HttpLLMClient:
         for i, m in enumerate(messages):
             if i == 0 and m["role"] == "system":
                 converted.append({"role": "system", "content": m["content"] + tool_instructions})
-            elif m["role"] == "tool":
+            elif m["role"] == "tool" and "name" in m:
                 converted.append({"role": "user", "content": f"[tool result {m['name']}]:\n{m['content']}"})
-            elif m["role"] == "assistant" and "tool_calls_internal" in m:
-                calls_str = "\n".join([f"<tool_call>{json.dumps({'name': c.name, 'arguments': c.arguments})}</tool_call>" for c in m["tool_calls_internal"]])
+            elif m["role"] == "assistant" and "tool_calls" in m:
+                print(m)
+                calls_str = "\n".join([f"<tool_call>{json.dumps({'name': c['function']['name'], 'arguments': c['function']['arguments']}, indent=1)}</tool_call>" for c in m["tool_calls"]])
                 converted.append({"role": "assistant", "content": calls_str})
             else:
                 converted.append({"role": m["role"], "content": m.get("content", "")})
