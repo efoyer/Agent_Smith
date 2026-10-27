@@ -8,9 +8,7 @@ if __name__ == "__main__":
 
     orch = Orchestrator()
 
-    Final_Answer = orch.run(model, user_prompt, TOOLS_SCHEMA, AVAILABLE_TOOLS, URL, iter=20)
-
-    # try:
-    #     orch.run(model, user_prompt, TOOLS_SCHEMA, AVAILABLE_TOOLS, URL)
-    # except Exception as e:
-    #     print(e)
+    try:
+        Final_Answer = orch.run(model, user_prompt, TOOLS_SCHEMA, AVAILABLE_TOOLS, URL, iter=20)
+    except Exception as e:
+        print(e)

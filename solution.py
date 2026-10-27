@@ -6,7 +6,7 @@ def is_prime(num):
             return False
     return True
 
-def find_n_primes(n):
+def get_n_primes(n):
     primes = []
     num = 2
     while len(primes) < n:
@@ -18,10 +18,7 @@ def find_n_primes(n):
 if __name__ == "__main__":
     import sys
     if len(sys.argv) > 1:
-        try:
-            n = int(sys.argv[1])
-            print(find_n_primes(n))
-        except ValueError:
-            print("Please provide an integer.")
+        n = int(sys.argv[1])
+        print(get_n_primes(n))
     else:
-        print("Usage: python primes.py <n>")
+        print(get_n_primes(10))

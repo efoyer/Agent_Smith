@@ -74,7 +74,7 @@ class Orchestrator:
             try:
                 turn = http_cli.generate(messages, tools_schema)
             except ToolCallError as e:
-                print(f"ERROR LOGS: {e}")
+                logger.error(f"ERROR LOGS: {e}")
                 if getattr(e, "raw_text", None):
                     messages.append({"role": "assistant", "content": e.raw_text})
                 messages.append({
@@ -100,7 +100,7 @@ class Orchestrator:
                 ]
             })
 
-            print(f"Response:\n{messages[-1]}\n\n")
+            print(f"Response:\n{messages[-1]["content"]}\n\n")
 
             if not turn.tool_calls:
                 # No tool calls made; if answer provided or finished, check for final answer
@@ -135,7 +135,7 @@ class Orchestrator:
                     except Exception:
                         args = {"raw": args}
 
-                print(f"\nTrying to run tool '{tc.name}' with args:\n{args}\n")
+                logger.info(f"run tool '{tc.name}' with args:\n{args}\n")
 
                 if tc.name in ["python_code", "run_python_code", "run_code"]:
                     code_to_run = args.get("code", "") if isinstance(args, dict) else str(args)
