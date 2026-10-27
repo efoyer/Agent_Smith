@@ -75,8 +75,10 @@ class Orchestrator:
             except ToolCallError as e:
                 messages.append({
                     "role": "tool",
-                    "content": e,
-                    "tool_calls": []
+                    "content": (
+                        f"Invalid tool call: {e}\n"
+                        "Retry using <tool_call> with valid JSON."
+                    )
                 })
                 continue
 
@@ -110,7 +112,7 @@ class Orchestrator:
 
                 output = run_in_sandbox(code=args['code'],
                                         config=sbconfig,
-                                        mcp_command="python3 -m src.mcp.mcp_tools_mbpp") if func else f"Unknown {tc.name} tool"
+                                        mcp_command="python3 -m mcp_tools_mbpp") if func else f"Unknown {tc.name} tool"
                 toolcall_log = {
                     "role": "tool",
                     "tool_call_id": tc.id,

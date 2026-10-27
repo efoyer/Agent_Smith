@@ -1,37 +1,10 @@
 from orchestrator import Orchestrator
+from AVAILABLE_TOOLS import AVAILABLE_TOOLS, TOOLS_SCHEMA
 
 if __name__ == "__main__":
-    model = "gemma-4-26b-a4b-it"
-    user_prompt = "Use the 'python_code' tool to run and debug a simple program to find n prime number"
-    URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
-
-    TOOLS_SCHEMA = [
-        {
-            "type": "function",
-            "function": {
-                "name": "python_code",
-                "description": "Run the given code in a python sandbox",
-                "parameters": {
-                    "type": "object",
-                    "required": ["code"],
-                    "properties": {
-                        "code": {
-                            "type": "string",
-                            "description": "Python code to be run in the sandbox"
-                        }
-                    }
-                }
-            }
-        }
-    ]
-
-    def llm_print(s: str):
-        print(f"\nLLM Says: {s}\n")
-        return(len(s))
-
-    AVAILABLE_TOOLS = {
-        "python_code": "python_code"
-    }
+    model = "meta-llama/llama-3.2-3b-instruct"
+    user_prompt = "Use the provided tool to run and debug a simple program to find n prime number"
+    URL = "https://openrouter.ai/api/v1"
 
     orch = Orchestrator()
 

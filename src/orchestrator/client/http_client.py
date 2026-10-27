@@ -101,14 +101,15 @@ class HttpLLMClient:
                     arguments=data.get("arguments", {})
                 ))
             except Exception as err:
-                error_msg = (f"ToolCall ('{match[:100]}')"
+                error_msg = (f"ToolCall ('{match}')"
                              f" was NOT a valid JSON: {err}" if not parsed_calls else None)
                 print(f"Debug: invalid JSON. ERROR: '{error_msg}'")
                 raise ToolCallError(f"{error_msg}")
 
-        
+
         return AgentTurn(input_tokens=input_tokens,
                          output_tokens=output_tokens,
+                         
                          text=clean_text if not parsed_calls else None,
                          tool_calls=parsed_calls)
 
