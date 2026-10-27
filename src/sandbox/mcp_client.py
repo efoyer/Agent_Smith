@@ -25,6 +25,7 @@ class MCPClient:
         self.command = command
         self._stop_event = None
         self._ready_event = asyncio.Event()
+        self.init_error = None
 
     def _start_loop(self):
         """Runs the asyncio event loop indefinitely within the dedicated background thread."""
@@ -42,18 +43,23 @@ class MCPClient:
         Initializes the session, fetches available tools, generates synchronous wrapper
         functions for each tool, and waits until a stop signal is triggered.
         """
-        command, *args = shlex.split(self.command)
-        server_params = StdioServerParameters(command=command, args=args, env=dict(os.environ))
-        async with stdio_client(server_params) as (read, write):
-            async with ClientSession(read, write) as session:
-                self.session = session
-                await self.session.initialize()
-                response = await self.session.list_tools()
-                self._stop_event = asyncio.Event()
-                for tool in response.tools:
-                    self.tools[tool.name] = self._make_wrapper(tool.name)
-                self._ready_event.set()
-                await self._stop_event.wait()
+        try:
+            command, *args = shlex.split(self.command)
+            server_params = StdioServerParameters(command=command, args=args, env=dict(os.environ))
+            async with stdio_client(server_params) as (read, write):
+                async with ClientSession(read, write) as session:
+                    self.session = session
+                    await self.session.initialize()
+                    response = await self.session.list_tools()
+                    self._stop_event = asyncio.Event()
+                    for tool in response.tools:
+                        self.tools[tool.name] = self._make_wrapper(tool.name)
+                    self._ready_event.set()
+                    await self._stop_event.wait()
+        except Exception as e:
+            self.init_error = e
+        finally:
+            self._ready_event.set()
 
     def _make_wrapper(self, tool_name):
         """Creates a synchronous wrapper function for an asynchronous MCP tool call.
@@ -68,8 +74,14 @@ class MCPClient:
         def wrapper(**kwargs):
             coroutine = self.session.call_tool(tool_name, arguments=kwargs)
             ftr = asyncio.run_coroutine_threadsafe(coroutine, self.loop)
-            result = ftr.result()
-            cont = [item.text for item in result.content]
+            try:
+                result = ftr.result(timeout=30.0)
+            except TimeoutError as e:
+                raise TimeoutError(f"MCP tool '{tool_name}' call timed out after 30 seconds.")
+            cont = [
+                item.text if hasattr(item, "text") else f"[Content: {type(item).__name__}]"
+                for item in result.content
+            ]
             res = "\n".join(cont)
             return res
         return wrapper
@@ -77,16 +89,26 @@ class MCPClient:
     def connect(self):
         """Starts the background thread, initiates async connection, and blocks until ready."""
         self.start()
-        asyncio.run_coroutine_threadsafe(self._connect_async(), self.loop)
+        self._connect_future = asyncio.run_coroutine_threadsafe(self._connect_async(), self.loop)
         async def wait_ready():
             await self._ready_event.wait()
         ftr = asyncio.run_coroutine_threadsafe(wait_ready(), self.loop)
-        ftr.result()
+        try:
+            ftr.result(timeout=30.0)
+        except TimeoutError as e:
+            raise TimeoutError("MCP server connection timed out after 30 seconds.")
+        if self.init_error:
+            raise Exception(f"MCP connection failed: {self.init_error}")
 
     def stop(self):
         """Thread-safely stops the MCP session, shuts down the event loop, and joins thread."""
-        if self._stop_event:
+        if self._stop_event is not None:
             self.loop.call_soon_threadsafe(self._stop_event.set)
+            if self._connect_future:
+                try:
+                    self._connect_future.result(timeout=5.0)
+                except Exception as e:
+                    print(f"Error while waiting for MCP connection to finish: {e}")
         self.loop.call_soon_threadsafe(self.loop.stop)
         if self.thread and self.thread.is_alive():
             self.thread.join()

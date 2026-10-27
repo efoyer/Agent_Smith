@@ -5,10 +5,33 @@ import builtins
 import socket
 import ast
 import traceback
+import sys
+
+
+_native_getattr = builtins.getattr
+_native_setattr = builtins.setattr
+_native_import = builtins.__import__
+_SOCKET_TARGETS = [
+    "socket",
+    "getaddrinfo",
+    "create_connection",
+    "gethostbyname",
+    "gethostbyname_ex",
+    "gethostbyaddr",
+    "create_server",
+    "socketpair",
+    "fromfd",
+]
+_native_socket_attrs = {
+    attr: _native_getattr(socket, attr)
+    for attr in _SOCKET_TARGETS
+    if hasattr(socket, attr)
+}
 
 _native_open = builtins.open
 _native_socket = socket.socket
 _native_getaddrinfo = socket.getaddrinfo
+
 
 WHITELIST = {
     # Types de base
@@ -100,13 +123,17 @@ WHITELIST = {
 }
 
 BLACKLIST = {
-    "__subclass__",
+    "__subclasses__",
     "__globals__",
     "__code__",
     "__builtins__",
     "__base__",
+    "__bases__",
     "__class__",
-    "__mro__"
+    "__mro__",
+    "__closure__",
+    "__func__",
+    "__self__"
 }
 
 
@@ -165,6 +192,11 @@ class ValidImport(MetaPathFinder):
         raise ImportError(f"Importing the '{fullname}' module is prohibited by the sandbox security policy."
                           f"Authorized module: {allowed_str}")
 
+    
+        
+        
+
+
 def _validate_path(filepath, config: SandboxConfig):
     """Validates that a file path falls within allowed sandbox directories.
 
@@ -189,36 +221,113 @@ def _validate_path(filepath, config: SandboxConfig):
     raise PermissionError(f"Access denied for path '{abs_path}'. "
                           f"It is outside the allowed sandbox directories: [{allowed_str}].")
 
-def get_safe_open(config: SandboxConfig):
-    """Creates a sandboxed replacement for the built-in `open` function.
+def secure_module(config: SandboxConfig):
+    """Négative les modules non autorisés dans sys.modules tout en préservant le runtime Python et l'infrastructure MCP."""
+    protected_core = {
+        # Moteur interne Python et système
+        "sys",
+        "builtins",
+        "_thread",
+        "signal",
+        "_signal",
+        "exceptions",
+        "threading",
+        "time",
+        "io",
+        "typing",
+        "types",
+        "importlib",
+        "errno",
+        "posix",
+        "nt",
+        "_abc",
+        "_stat",
+        "_io",
+        "_locale",
+        "_codecs",
+        "_weakref",
+        "_weakrefset",
+        # Boucle asynchrone et infrastructure MCP
+        "asyncio",
+        "_asyncio",
+        "contextvars",
+        "_contextvars",
+        "concurrent",
+        "queue",
+        "select",
+        "mcp",
+        "anyio",
+        "sniffio",
+        "pydantic",
+        "pydantic_core",
+        "typing_extensions",
+        "json",
+        "shlex",
+        "dataclasses",
+        "socket",
+        "_socket",
+        "_ssl",
+        "jsonschema",
+        "jsonschema_specifications",
+        "referencing",
+        "rpds",
+        "attr",
+        "attrs",
+    }
 
-    Args:
-        config (SandboxConfig): Sandbox configuration for path validation.
+    for module_name in list(sys.modules.keys()):
+        root_package = module_name.split(".")[0]
+        if root_package in protected_core:
+            continue
 
-    Returns:
-        Callable[..., Any]: A restricted `open` function that enforces path restrictions.
-    """
-    def safe_open(
-        file,
-        mode="r",
-        buffering=-1,
-        encoding=None,
-        errors=None,
-        newline=None,
-        closefd=True,
-        opener=None,
-    ):
-        abs_path = _validate_path(filepath=file, config=config)
-        return _native_open(file=abs_path,
-                            mode=mode,
-                            buffering=buffering,
-                            encoding=encoding,
-                            errors=errors,
-                            newline=newline,
-                            closefd=closefd,
-                            opener=opener)
+        parts = module_name.split(".")
+        is_allowed = False
+        for i in range(1, len(parts) + 1):
+            prefix = ".".join(parts[:i])
+            if prefix in config.authorized_imports or (
+                f"{prefix}.*" in config.authorized_imports
+            ):
+                is_allowed = True
+                break
 
-    return safe_open
+        if not is_allowed:
+            sys.modules[module_name] = None
+        
+def _make_safe_open():
+    native_open = builtins.open
+    def get_safe_open(config: SandboxConfig):
+        """Creates a sandboxed replacement for the built-in `open` function.
+
+        Args:
+            config (SandboxConfig): Sandbox configuration for path validation.
+
+        Returns:
+            Callable[..., Any]: A restricted `open` function that enforces path restrictions.
+        """
+        validate_path = _validate_path
+        def safe_open(
+            file,
+            mode="r",
+            buffering=-1,
+            encoding=None,
+            errors=None,
+            newline=None,
+            closefd=True,
+            opener=None,
+        ):
+            abs_path = validate_path(filepath=file, config=config)
+            return native_open(file=abs_path,
+                                mode=mode,
+                                buffering=buffering,
+                                encoding=encoding,
+                                errors=errors,
+                                newline=newline,
+                                closefd=closefd,
+                                opener=opener)
+
+        return safe_open
+    return get_safe_open
+get_safe_open = _make_safe_open()
 
 
 def _block_network(*args, **kwargs):
@@ -227,13 +336,41 @@ def _block_network(*args, **kwargs):
 
 def disable_network():
     """Monkey-patches `socket.socket` and `socket.getaddrinfo` to block all outgoing network connections."""
-    socket.socket = _block_network
-    socket.getaddrinfo = _block_network
+    for attr in _SOCKET_TARGETS:
+        if hasattr(socket, attr):
+            _native_setattr(socket, attr, _block_network)
 
 def restore_network():
     """Restores original native socket implementations."""
-    socket.socket = _native_socket
-    socket.getaddrinfo = _native_getaddrinfo
+    for attr, orig_func in _native_socket_attrs.items():
+        _native_setattr(socket, attr, orig_func)
+
+def _safe_getattr(object, name, default=None):
+    if name in BLACKLIST:
+        raise SecurityError(f"Access to attribute '{name}' is forbidden via getattr.")
+    return  _native_getattr(object, name, default)
+
+def _safe_setattr(object, name, value):
+    if name in BLACKLIST:
+        raise SecurityError(f"Access to attribute '{name}' is forbidden via setattr.")
+    return _native_setattr(object, name, value)
+    
+def get_safe_import(config: SandboxConfig):
+    def safe_import(name, globals=None, locals=None, fromlist=(), level=0):
+        parts = name.split(".")
+        is_allowed = False
+        for i in range(1, len(parts) + 1):
+            libname = ".".join(parts[:i])
+            if (libname in config.authorized_imports or
+                (f"{libname}.*" in config.authorized_imports)):
+                is_allowed = True
+                break
+        if not is_allowed:
+            allowed_str = ", ".join(config.authorized_imports)
+            raise ImportError(f"Importing the '{name}' module is prohibited by the sandbox security policy."
+                            f"Authorized module: {allowed_str}")
+        return _native_import(name, globals, locals, fromlist, level)
+    return safe_import
 
 
 
@@ -250,9 +387,14 @@ def get_sandbox_builtins(config: SandboxConfig):
     for key in WHITELIST:
         if key in builtins.__dict__:
             safe_builtins[key] = builtins.__dict__[key]
+
     safe_builtins["open"] = get_safe_open(config)
+    safe_builtins["getattr"] = _safe_getattr
+    safe_builtins["setattr"] = _safe_setattr
+    safe_builtins["__import__"] = get_safe_import(config)
+
     return safe_builtins
-    
+
 def check_code_safety(code: str):
     """Performs static code safety checks using AST parsing and visitor validation.
 
