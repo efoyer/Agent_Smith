@@ -59,8 +59,8 @@ def investigate(problem: str) -> str:
 
 def _resolve_path(filepath: str) -> Path:
     testbed_path = Path(
-        os.environ["TESTBED_PATH"]
-    ).resolve(strict=True)
+        os.environ.get("TESTBED_PATH", ".")
+    ).resolve(strict=False)
 
     path = Path(filepath)
 

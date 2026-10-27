@@ -6,6 +6,7 @@ import logging
 import time
 import re
 import json
+import sys
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +47,7 @@ class Orchestrator:
             tools_schema: list,
             available_tools: dict,
             URL: str,
-            iter: int = 2,
+            iter: int = 5,
             ) -> SolutionOutput | None:
         start_time = time.perf_counter()
 
@@ -73,19 +74,19 @@ class Orchestrator:
             try:
                 turn = http_cli.generate(messages, tools_schema)
             except ToolCallError as e:
+                print(f"ERROR LOGS: {e}")
+                if getattr(e, "raw_text", None):
+                    messages.append({"role": "assistant", "content": e.raw_text})
                 messages.append({
-                    "role": "tool",
+                    "role": "user",
                     "content": (
-                        f"Invalid tool call: {e}\n"
-                        "Retry using <tool_call> with valid JSON."
+                        f"Format Error: Your tool call was invalid ({e}).\n"
+                        'Please re-try with valid JSON: <tool_call>{"name": "...", "arguments": {...}}</tool_call>'
                     )
                 })
                 continue
 
-            request_time = (request_start - time.perf_counter_ns()) / 1000
-
-            # if not turn.tool_calls:
-            #     return turn.text
+            request_time = (time.perf_counter_ns() - request_start) / 1000000
 
             messages.append({
                 "role": "assistant",
@@ -99,20 +100,69 @@ class Orchestrator:
                 ]
             })
 
+            print(f"Response:\n{messages[-1]}\n\n")
+
+            if not turn.tool_calls:
+                # No tool calls made; if answer provided or finished, check for final answer
+                if turn.text and FINAL_ANSWER_RE.search(turn.text):
+                    solved = True
+                    break
+                else:
+                    messages.append({
+                        "role": "user",
+                        "content": (
+                            "You did not call any tools. If you need to inspect files, run tests or commands, use:\n"
+                            '<tool_call>{"name": "tool_name", "arguments": {...}}</tool_call>\n'
+                            "When you are ready with the final solution, wrap it in <final_answer>...</final_answer>."
+                        )
+                    })
+                    continue
+
             for tc in turn.tool_calls:
                 func = available_tools.get(tc.name)
+
+                if tc.name == "final_answer":
+                    solved = True
+
+                    break
 
                 sbconfig = SandboxConfig()
 
                 args = tc.arguments
                 if isinstance(args, str):
-                    args = json.loads(args)
+                    try:
+                        args = json.loads(args)
+                    except Exception:
+                        args = {"raw": args}
 
-                print(f"\nTrying to run: \n'{args}'\n")
+                print(f"\nTrying to run tool '{tc.name}' with args:\n{args}\n")
 
-                output = run_in_sandbox(code=args['code'],
-                                        config=sbconfig,
-                                        mcp_command="python3 -m mcp_tools_mbpp") if func else f"Unknown {tc.name} tool"
+                if tc.name in ["python_code", "run_python_code", "run_code"]:
+                    code_to_run = args.get("code", "") if isinstance(args, dict) else str(args)
+                else:
+                    args_kwargs = ", ".join(f"{k}={repr(v)}" for k, v in args.items()) if isinstance(args, dict) else ""
+                    code_to_run = f"print({tc.name}({args_kwargs}))"
+
+                # Pick the appropriate MCP server
+                if tc.name == "run_tests" and isinstance(args, dict) and "test_list" in args:
+                    mcp_cmd = f"{sys.executable} mcp_tools_mbpp.py"
+                else:
+                    mcp_cmd = f"{sys.executable} mcp_tools_swebench.py"
+
+                if func:
+                    sandbox_res = run_in_sandbox(
+                        code=code_to_run,
+                        config=sbconfig,
+                        mcp_command=mcp_cmd
+                    )
+                else:
+                    sandbox_res = {"success": False, "error": f"Unknown {tc.name} tool", "output": ""}
+
+                if isinstance(sandbox_res, dict):
+                    output = sandbox_res.get("output") or sandbox_res.get("error") or ""
+                else:
+                    output = str(sandbox_res)
+
                 toolcall_log = {
                     "role": "tool",
                     "tool_call_id": tc.id,
@@ -122,8 +172,6 @@ class Orchestrator:
 
                 messages.append(toolcall_log)
 
-                print(f"Toolcall log: {toolcall_log}")
-
             metric_logs.append(StepMetrics(
                 step=i,
                 input_tokens=turn.input_tokens,
@@ -132,6 +180,9 @@ class Orchestrator:
                 api_url=URL,
                 model_name=model_name,
                 llm_output=turn.text if turn.text else "",
+                sandbox_input=str(turn.tool_calls),
+                sandbox_output=str(toolcall_log),
+                retries=turn.retries
             ))
 
 
@@ -161,11 +212,5 @@ class Orchestrator:
 
         with open("output.md", "w") as file:
             file.write(code)
-
-        print("\n"*5)
-        print("="*50)
-        print(json.dumps(messages, indent=4))
-        print("="*50)
-        print("\n"*5)
 
         return solution

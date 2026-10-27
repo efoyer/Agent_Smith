@@ -23,8 +23,9 @@ class AgentTurn:
 
 
 class ToolCallError(Exception):
-    def __init__(self, *args: object) -> None:
-        super().__init__(*args)
+    def __init__(self, message: str, raw_text: str = "") -> None:
+        super().__init__(message)
+        self.raw_text = raw_text
 
 class HttpLLMClient:
 
@@ -39,8 +40,12 @@ class HttpLLMClient:
             try:
                 return self._call_native_tools(messages, tools_schema)
             except APIError as e:
-                print(f"Current model '{self.model}' does not support native tool_calls ({e.status_code}). Falling back to tool injection!")
-                self.supports_native_tools = False
+                status = getattr(e, "status_code", None)
+                if status in (400, 404):
+                    print(f"Current model '{self.model}' does not support native tool_calls ({status}). Falling back to tool injection!")
+                    self.supports_native_tools = False
+                else:
+                    raise
 
         return self._call_prompt_fallback(messages, tools_schema)
 
@@ -76,42 +81,71 @@ class HttpLLMClient:
         response = self.client.chat.completions.create(
             model=self.model,
             messages=fallback_messages,
-            stop=["</tool_call>"]
         )
 
         input_tokens = response.usage.prompt_tokens
         output_tokens = response.usage.completion_tokens
         raw_text = response.choices[0].message.content or ""
 
-        if "<tool_call>" in raw_text and "</tool_call>" not in raw_text:
-            raw_text += "</tool_call>"
+        tool_blocks = re.findall(r"<tool_call>(.*?)</tool_call>", raw_text, re.DOTALL)
+        if not tool_blocks and "<tool_call>" in raw_text:
+            # Model started a tag without closing it
+            truncated = raw_text.split("<tool_call>", 1)[1]
+            tool_blocks = [truncated]
 
-        pattern = r"<tool_call>\s*(\{.*?\})\s*</tool_call>"
-        matches = re.findall(pattern, raw_text, re.DOTALL)
-
-        clean_text = re.sub(pattern, "", raw_text, flags=re.DOTALL).strip()
+        clean_text = re.sub(r"<tool_call>.*?</tool_call>", "", raw_text, flags=re.DOTALL).strip()
 
         parsed_calls = []
-        for match in matches:
-            try:
-                data = json.loads(match)
+        for block in tool_blocks:
+            block_content = block.strip()
+            data = None
+
+            # Handle XML-style tools, e.g. <tool_name>run_tests</tool_name>
+            xml_name = re.search(r"<tool_name>(.*?)</tool_name>", block_content) or re.search(r"<name>(.*?)</name>", block_content)
+            if xml_name:
+                parsed_calls.append(ToolCall(
+                    id=f"call_{uuid.uuid4().hex[:8]}",
+                    name=xml_name.group(1).strip(),
+                    arguments={}
+                ))
+                continue
+
+            # Handle JSON format
+            if "{" in block_content and "}" in block_content:
+                j_str = block_content[block_content.find("{"):block_content.rfind("}") + 1]
+                try:
+                    data = json.loads(j_str)
+                except Exception:
+                    # Repair unquoted keys like {name: "foo", arguments: {...}}
+                    fixed = re.compile(r"([{,\s])([a-zA-Z_]\w*)\s*:").sub(
+                        lambda m: f'{m.group(1)}"{m.group(2)}":', j_str
+                    )
+                    # Repair common model mistakes like {"key: val", "key2": "val2"}
+                    fixed = re.compile(r'"(\w+):\s*([^"}]+)"').sub(
+                        lambda m: f'"{m.group(1)}": "{m.group(2).strip()}"', fixed
+                    )
+                    try:
+                        data = json.loads(fixed)
+                    except Exception:
+                        pass
+
+            if data and isinstance(data, dict) and "name" in data:
                 parsed_calls.append(ToolCall(
                     id=f"call_{uuid.uuid4().hex[:8]}",
                     name=data["name"],
                     arguments=data.get("arguments", {})
                 ))
-            except Exception as err:
-                error_msg = (f"ToolCall ('{match}')"
-                             f" was NOT a valid JSON: {err}" if not parsed_calls else None)
+            elif block_content:
+                error_msg = f"ToolCall ('{block_content[:100]}') was NOT a valid JSON or tool format"
                 print(f"Debug: invalid JSON. ERROR: '{error_msg}'")
-                raise ToolCallError(f"{error_msg}")
+                raise ToolCallError(error_msg, raw_text=raw_text)
 
-
-        return AgentTurn(input_tokens=input_tokens,
-                         output_tokens=output_tokens,
-                         
-                         text=clean_text if not parsed_calls else None,
-                         tool_calls=parsed_calls)
+        return AgentTurn(
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            text=clean_text if not parsed_calls else None,
+            tool_calls=parsed_calls
+        )
 
     def _convert_messages_for_fallback(self, messages: List[Dict], tools_schema: List[Dict]) -> List[Dict]:
         """Translates message history and injects tool instructions for models lacking native support."""
@@ -119,18 +153,28 @@ class HttpLLMClient:
         tool_instructions = (
             f"\n\n### AVAILABLE TOOLS ###\n{tools_doc}\n\n"
             "To call a tool, reply ONLY with this XML tag containing valid JSON:\n"
-            "<tool_call>\n{\"name\": \"tool_name\", \"arguments\": {\"arg1\": \"value\"}}\n</tool_call>"
+            "<tool_call>\n"
+            '{"name": "tool_name", "arguments": {"arg1": "val1"}}\n'
+            "</tool_call>\n\n"
+            "If the tool takes NO arguments, use an empty dictionary:\n"
+            "<tool_call>\n"
+            '{"name": "run_tests", "arguments": {}}\n'
+            "</tool_call>\n\n"
+            "CRITICAL: Do NOT wrap <tool_call> inside markdown code fences (like ```python). Only use valid JSON inside <tool_call>."
         )
 
         converted = []
         for i, m in enumerate(messages):
             if i == 0 and m["role"] == "system":
                 converted.append({"role": "system", "content": m["content"] + tool_instructions})
-            elif m["role"] == "tool" and "name" in m:
-                converted.append({"role": "user", "content": f"[tool result {m['name']}]:\n{m['content']}"})
-            elif m["role"] == "assistant" and "tool_calls" in m:
-                print(m)
-                calls_str = "\n".join([f"<tool_call>{json.dumps({'name': c['function']['name'], 'arguments': c['function']['arguments']}, indent=1)}</tool_call>" for c in m["tool_calls"]])
+            elif m["role"] == "tool":
+                tool_name = m.get("name", "tool")
+                converted.append({"role": "user", "content": f"[tool result {tool_name}]:\n{m['content']}"})
+            elif m["role"] == "assistant" and "tool_calls" in m and m["tool_calls"]:
+                calls_str = "\n".join([
+                    f"<tool_call>\n{json.dumps({'name': c['function']['name'], 'arguments': json.loads(c['function']['arguments']) if isinstance(c['function']['arguments'], str) else c['function']['arguments']}, indent=2)}\n</tool_call>"
+                    for c in m["tool_calls"]
+                ])
                 converted.append({"role": "assistant", "content": calls_str})
             else:
                 converted.append({"role": m["role"], "content": m.get("content", "")})
