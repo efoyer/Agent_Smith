@@ -3,9 +3,42 @@ from mcp.server.fastmcp import FastMCP
 import subprocess
 import tempfile
 from pathlib import Path
+import argparse
 import sys
 
 mcp = FastMCP("MBPP Tools")
+
+
+@mcp.resource("docs://usage", mime_type="text/plain")
+def usage() -> str:
+    """Describe the MBPP tools and their execution behavior."""
+    return (
+        "MBPP tools\n"
+        "run_tests(code: str, test_list: list[str]) -> str: execute Python "
+        "source followed by the supplied test assertions in a temporary file. "
+        "Include any imports needed by the solution and tests in code. "
+        "Returns a JSON string with success (boolean) and output (stdout and "
+        "stderr). The subprocess timeout is 10 seconds.\n"
+        "A passing result only covers the supplied tests.\n"
+    )
+
+
+@mcp.prompt()
+def solve_mbpp(problem: str) -> str:
+    """Prepare a Python problem-solving workflow for an MBPP task.
+
+    Args:
+        problem: Task statement, including the required function signature.
+    """
+    return (
+        "Solve the following Python programming problem. Read docs://usage "
+        "for tool instructions. Preserve the required function signature, "
+        "include necessary imports, and use run_tests(code, test_list) with "
+        "the supplied assertions to check candidate solutions. Inspect the "
+        "returned success and output fields, and revise the solution when "
+        "tests fail. Only report tests as passing when confirmed by the tool.\n\n"
+        f"Problem:\n{problem}"
+    )
 
 
 @mcp.tool()
@@ -51,4 +84,11 @@ def run_tests(code: str, test_list: list[str]) -> str:
 
 
 if __name__ == "__main__":
-    mcp.run(transport="stdio")
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--transport",
+        choices=["stdio", "streamable-http"],
+        default="stdio",
+    )
+    args = parser.parse_args()
+    mcp.run(transport=args.transport)

@@ -2,9 +2,59 @@ import os
 from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 import subprocess
+import argparse
 
 
 mcp = FastMCP("swebench-tools")
+
+
+@mcp.resource("docs://usage", mime_type="text/plain")
+def usage() -> str:
+    """Describe the SWE-bench tools, repository paths, and current limitations."""
+    return (
+        "SWE-bench tools\n"
+        "Paths are resolved relative to TESTBED_PATH; /testbed paths map to "
+        "that repository. Explicit paths outside it are rejected.\n"
+        "read_file(filepath, start_line=None, end_line=None): read numbered "
+        "lines; line numbers start at 1 and both bounds are inclusive.\n"
+        "edit_file(filepath, old_str, new_str): replace the first exact "
+        "occurrence of a nonempty old_str in an existing file. No syntax "
+        "or lint check is performed automatically.\n"
+        "list_files(directory, pattern): recursively list matching files.\n"
+        "search_code(pattern, file_pattern='*'): search for literal text.\n"
+        "search_function_or_class_definition_in_code(name): find matching "
+        "Python definition lines using text matching.\n"
+        "find_references(name, filepath, line): find Python lines containing "
+        "name, excluding the specified definition line; this is a text "
+        "search, not semantic symbol resolution.\n"
+        "run_command(command, workdir): execute a shell command and return "
+        "its exit code, stdout, and stderr. The working directory does not "
+        "restrict the command's filesystem access.\n"
+        "run_tests(): currently runs pytest in the repository root; it does "
+        "not automatically run a task-specific evaluation script.\n"
+        "get_patch(): return git -c core.fileMode=false diff; untracked files "
+        "and staged changes are not included.\n"
+    )
+
+
+@mcp.prompt()
+def investigate(problem: str) -> str:
+    """Prepare a repository investigation and repair workflow.
+
+    Args:
+        problem: Issue description or requested change to investigate.
+    """
+    return (
+        "Investigate and resolve the following repository issue. Read "
+        "docs://usage for tool instructions and limitations. Locate relevant "
+        "files and symbols, read the surrounding code, and make focused "
+        "edits. Check the resulting syntax and run relevant tests; run_tests() "
+        "currently invokes pytest, so use run_command when a different "
+        "evaluation command is required. Inspect actual exit codes and "
+        "outputs before reporting success. Review get_patch() before "
+        "submitting the patch.\n\n"
+        f"Issue:\n{problem}"
+    )
 
 
 def _resolve_path(filepath: str) -> Path:
@@ -235,5 +285,13 @@ def get_patch() -> str:
         return f"Error executing command: {e}"
 
 
+
 if __name__ == "__main__":
-    mcp.run(transport="stdio")
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--transport",
+        choices=["stdio", "streamable-http"],
+        default="stdio",
+    )
+    args = parser.parse_args()
+    mcp.run(transport=args.transport)
