@@ -6,6 +6,7 @@ import socket
 import ast
 import traceback
 import sys
+import types
 
 
 _native_getattr = builtins.getattr
@@ -324,8 +325,19 @@ def _make_safe_open():
                                 newline=newline,
                                 closefd=closefd,
                                 opener=opener)
+        clean_globals = {
+            "__name__": 'open',
+            "__doc__": "Sandboxed open function."
+        }
+        isolated_safe_open = types.FunctionType(
+            safe_open.__code__,
+            clean_globals,
+            name="open",
+            argdefs=safe_open.__defaults__,
+            closure=safe_open.__closure__
+        )
 
-        return safe_open
+        return isolated_safe_open
     return get_safe_open
 get_safe_open = _make_safe_open()
 
@@ -369,7 +381,17 @@ def get_safe_import(config: SandboxConfig):
             allowed_str = ", ".join(config.authorized_imports)
             raise ImportError(f"Importing the '{name}' module is prohibited by the sandbox security policy."
                             f"Authorized module: {allowed_str}")
-        return _native_import(name, globals, locals, fromlist, level)
+        mod = _native_import(name, globals, locals, fromlist, level)
+
+        if name == "operator":
+            orig_attrgetter = mod.attrgetter
+            def safe_attrgetter(*items):
+                for item in items:
+                    if any(forbidden in str(item) for forbidden in BLACKLIST):
+                        raise SecurityError(f"Access to attribute '{item}' via operator.attrgetter is forbidden.")
+                return orig_attrgetter(*items)
+            mod.attrgetter = safe_attrgetter
+        return mod
     return safe_import
 
 

@@ -8,6 +8,8 @@ import multiprocessing
 import sys
 import io
 import traceback
+import os
+import signal
 
 MAX_OUTPUT_CHARS = 8000
 
@@ -35,8 +37,8 @@ class FinalAnswerException(BaseException):
     def __init__(self, value):
         self.value = value
     
-    def final_answer(self, val):
-        raise FinalAnswerException(str(val))
+def final_answer(val):
+    raise FinalAnswerException(str(val))
 
 def _sandbox_worker(code: str, config: SandboxConfig, queue: multiprocessing.Queue, mcp_command):
     """Executes Python code in a dedicated subprocess under security constraints.
@@ -56,6 +58,11 @@ def _sandbox_worker(code: str, config: SandboxConfig, queue: multiprocessing.Que
         mcp_command (str | None): Command to launch the MCP tool server,
             or `None` if no MCP server is required.
     """
+    try:
+        os.setsid()
+    except Exception:
+        pass
+
     client = None
     exit_buffer = io.StringIO()
     error_buffer = io.StringIO()
@@ -67,9 +74,11 @@ def _sandbox_worker(code: str, config: SandboxConfig, queue: multiprocessing.Que
         disable_network()
         secure_module(config)
         sys.meta_path.insert(0, ValidImport(config))
-        exec_globals = {"__builtins__": get_sandbox_builtins(config)}
-        exec_globals.update({"__name__": "__main__"})
-        exec_globals.update({"final_answer": FinalAnswerException.final_answer})
+
+        exec_globals = {"__builtins__": get_sandbox_builtins(config),
+                        "__name__": "__main__",
+                        "final_answer": FinalAnswerException.final_answer}
+
         if client is not None:
             exec_globals.update(client.tools)
 
@@ -129,21 +138,41 @@ def run_in_sandbox(code: str, config: SandboxConfig, mcp_command: str = None):
     queue = multiprocessing.SimpleQueue()
     process = multiprocessing.Process(target=_sandbox_worker, args=(code, config, queue, mcp_command))
     process.start()
-    status = queue.get(timeout=5.0)
-    if status == "READY":
-        process.join(timeout=config.max_execution_time_seconds)
+    try:
+        status = queue.get(timeout=5.0)
+    except Exception:
         if process.is_alive():
-            process.kill()
+            try:
+                os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+            except Exception:
+                process.kill()
             process.join()
-            return {"success": False, "error": "Execution timed out.", "output": ""}
-        else:
-            if not queue.empty():
-                return queue.get()
-            else:
-                return {
-                "success": False,
-                "error": "Process terminated abnormally (e.g. memory limit exceeded or system kill).",
-                "output": "",
-                }
-    return status
+        return {
+            "success": False,
+            "error": "Execution timed out.",
+            "output": "",
+        }
+    if status != "READY":
+        process.join()
+        return status
+    process.join(timeout=config.max_execution_time_seconds)
+    if process.is_alive():
+        try:
+            os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+        except Exception:
+            process.kill()
+        process.join()
+        return {
+            "success": False,
+            "error": "Sandbox worker failed to initialize.",
+            "output": "",
+        }
+    if not queue.empty():
+        return queue.get()
+
+    return {
+        "success": False,
+        "error": "Process terminated abnormally (e.g. memory limit exceeded or system kill).",
+        "output": "",
+    }
 
