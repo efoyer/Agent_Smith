@@ -48,7 +48,7 @@ class Orchestrator:
             tools_schema: list,
             available_tools: dict,
             URL: str,
-            iter: int = 5,
+            max_iter: int = 5,
             ) -> SolutionOutput | None:
         start_time = time.perf_counter()
 
@@ -65,7 +65,7 @@ class Orchestrator:
         http_cli = HttpLLMClient(URL, key_manager, model_name)
 
         solved = False
-        for i in range(iter):
+        for i in range(max_iter):
             if solved:
                 break
             request_start = time.perf_counter_ns()
@@ -186,7 +186,6 @@ class Orchestrator:
                     code = tc.arguments['code']
                     break
 
-            print("test")
             metric_logs.append(StepMetrics(
                 step=i,
                 input_tokens=turn.input_tokens,
@@ -201,9 +200,9 @@ class Orchestrator:
             ))
 
         if not metric_logs:
-            
-            logger.error("No successful LLM calls were made")
-            return None
+            raise(f"No successful LLM calls were made ({i} trie(s) where made)")
+        if not code:
+            raise(f"Ran out of iterations (max_iter: {max_iter})")
 
         total_time = time.perf_counter() - start_time
         last_output = metric_logs[-1].llm_output
