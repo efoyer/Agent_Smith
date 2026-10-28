@@ -1,0 +1,198 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "read_file",
+      "description": "Read the content of a file with line numbers (cat -n format).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filepath": {
+            "type": "string",
+            "description": "Path to the target file."
+          },
+          "start_line": {
+            "type": "integer",
+            "description": "1-indexed start line number (inclusive, optional)."
+          },
+          "end_line": {
+            "type": "integer",
+            "description": "1-indexed end line number (inclusive, optional)."
+          }
+        },
+        "required": ["filepath"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "edit_file",
+      "description": "Replace an exact string in a file with a new string.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filepath": {
+            "type": "string",
+            "description": "Path to the target file."
+          },
+          "old_str": {
+            "type": "string",
+            "description": "Exact string snippet to replace."
+          },
+          "new_str": {
+            "type": "string",
+            "description": "Replacement string snippet."
+          }
+        },
+        "required": ["filepath", "old_str", "new_str"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_files",
+      "description": "List files in a directory matching a given pattern.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "directory": {
+            "type": "string",
+            "description": "Target directory to explore."
+          },
+          "pattern": {
+            "type": "string",
+            "description": "Glob search pattern (e.g. '*.py')."
+          }
+        },
+        "required": ["directory", "pattern"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "search_code",
+      "description": "Perform a grep-like text search in the codebase.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "description": "Text pattern to search for in files."
+          },
+          "file_pattern": {
+            "type": "string",
+            "description": "Optional file pattern filter (defaults to '*')."
+          }
+        },
+        "required": ["pattern"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "search_function_or_class_definition_in_code",
+      "description": "Find the definition line of a function or class in the codebase.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Exact name of the function or class."
+          }
+        },
+        "required": ["name"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "find_references",
+      "description": "Find all usages of a symbol across the project.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Symbol name (function or class)."
+          },
+          "filepath": {
+            "type": "string",
+            "description": "Path to the file where the symbol is defined."
+          },
+          "line": {
+            "type": "integer",
+            "description": "Line number where the symbol is defined."
+          }
+        },
+        "required": ["name", "filepath", "line"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "run_command",
+      "description": "Execute a shell command in the specified working directory.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "Shell command to run."
+          },
+          "workdir": {
+            "type": "string",
+            "description": "Working directory path."
+          }
+        },
+        "required": ["command", "workdir"]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "run_tests",
+      "description": "Execute the automated test suite (pytest) on the repository.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_patch",
+      "description": "Retrieve the unified git diff of all changes made to the repository.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "final_answer",
+      "description": "Stops the generation loop and submits the final code solution or patch.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The final code solution or git patch addressing the user request."
+          }
+        },
+        "required": ["code"]
+      }
+    }
+  }
+]

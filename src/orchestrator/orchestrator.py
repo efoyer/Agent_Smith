@@ -1,9 +1,12 @@
-from orchestrator.client import HttpLLMClient, KeyManager
-from orchestrator.model import StepMetrics, SolutionOutput
-from typing import Any
+from orchestrator.client import HttpLLMClient, KeyManager, ToolCallError, RateLimitError
+from model import StepMetrics, SolutionOutput, SandboxConfig
+from sandbox import run_in_sandbox
+import dataclasses
 import logging
 import time
 import re
+import json
+import sys
 
 logger = logging.getLogger(__name__)
 
@@ -18,12 +21,27 @@ FORMAT_ERROR_MSG = (
 class Orchestrator:
 
     def __init__(self) -> None:
-        self.system_prompt: str = """You are an expert Python coding agent.
+        self.system_prompt: str = """You are an autonomous Python software engineering agent.
+            Your objective is to solve the given programming problem cleanly and correctly.
 
-        Your task is to solve the given Python programming problem.
-        When you are ready to give your final solution.
-        Use the provided tools to answer and solve the request.
-        """
+            ### WORKFLOW RULES:
+            1. Tool Usage: Always use your available tools to inspect files, execute scripts, and run tests before finalizing.
+            2. Error Handling: If execution fails or an error is raised, inspect the full traceback, diagnose the root cause, and iterate until the code passes.
+            3. Dependencies: Strictly use the standard library and explicitly authorized modules. Do not import external packages unless specified.
+
+            ### OUTPUT FORMAT (CRITICAL):
+            - If it does not already exist, create an 'output' folder.
+            - When you are ready to deliver your final solution, format your response EXACTLY as follows:
+            <final_answer>
+            ```python
+            # Your complete, corrected code here
+
+            ```
+            </final_answer>
+            ABSOLUTELY NO text, greetings, explanations, or conversational filler outside the <final_answer>...</final_answer> tags.
+            Do not add any prefix, suffix, or internal chain-of-thought commentary in your final output.
+            Ensure all code fences (```) and XML closing tags (</final_answer>) are properly closed."""
+
 
     def run(self, model_name: str,
             user_prompt: str,
@@ -32,31 +50,40 @@ class Orchestrator:
             URL: str,
             iter: int = 5,
             ) -> SolutionOutput | None:
-
         start_time = time.perf_counter()
 
         provider = URL.removeprefix("https://").split(".")[0].upper()
-
-        cur_key_man = KeyManager(provider)
-        api_key = cur_key_man.get_key()
-
-        if not api_key:
-            raise cur_key_man.NoAPIKeysProvided
 
         messages: list[dict[Any, Any]] = [
             {"role": "system", "content": self.system_prompt},
             {"role": "user", "content": user_prompt},
         ]
 
+        key_manager = KeyManager(provider)
+
         metric_logs: list[StepMetrics] = []
-        http_cli = HttpLLMClient(URL, api_key, model_name)
+        http_cli = HttpLLMClient(URL, key_manager, model_name)
 
         solved = False
         for i in range(iter):
-            turn = http_cli.generate(messages, tools_schema)
+            request_start = time.perf_counter_ns()
 
-            if not turn.tool_calls:
-                return turn.text
+            try:
+                turn = http_cli.generate(messages, tools_schema)
+            except ToolCallError as e:
+                logger.error(f"ERROR LOGS: {e}")
+                if getattr(e, "raw_text", None):
+                    messages.append({"role": "assistant", "content": e.raw_text})
+                messages.append({
+                    "role": "user",
+                    "content": (
+                        f"Format Error: Your tool call was invalid ({e}).\n"
+                        'Please re-try with valid JSON: <tool_call>{"name": "...", "arguments": {...}}</tool_call>'
+                    )
+                })
+                continue
+
+            request_time = (time.perf_counter_ns() - request_start) / 1000000
 
             messages.append({
                 "role": "assistant",
@@ -67,20 +94,97 @@ class Orchestrator:
                         "type": "function",
                         "function": {"name": tc.name, "arguments": json.dumps(tc.arguments)}
                     } for tc in turn.tool_calls
-                ],
-                "tool_calls_internal": turn.tool_calls
+                ]
             })
 
-            # for tc in turn.tool_calls:
-            #     func = available_tools.get(tc.name)
-            #     output = func(**tc.arguments) if func else f"Outil {tc.name} introuvable."
-                
-            #     messages.append({
-            #         "role": "tool",
-            #         "tool_call_id": tc.id,
-            #         "name": tc.name,
-            #         "content": str(output)
-            #     })
+            print(f"Response:\n{messages[-1]['content']}\n\n")
+            logger.info(f"Response:\n{messages[-1]['content']}\n\n")
+
+            if not turn.tool_calls:
+                # No tool calls made; if answer provided or finished, check for final answer
+                if turn.text and FINAL_ANSWER_RE.search(turn.text):
+                    solved = True
+                    code = FINAL_ANSWER_RE.search(turn.text)
+                    break
+                else:
+                    messages.append({
+                        "role": "user",
+                        "content": (
+                            "You did not call any tools. If you need to inspect files, run tests or commands, use:\n"
+                            '<tool_call>{"name": "tool_name", "arguments": {...}}</tool_call>\n'
+                            "When you are ready with the final solution, wrap it in <final_answer>...</final_answer>."
+                        )
+                    })
+                    continue
+
+            for tc in turn.tool_calls:
+                func = available_tools.get(tc.name)
+
+                if tc.name == "final_answer":
+                    solved = True
+                    code = tc.arguments
+                    break
+
+                sbconfig = SandboxConfig()
+
+                args = tc.arguments
+                if isinstance(args, str):
+                    try:
+                        args = json.loads(args)
+                    except Exception:
+                        args = {"raw": args}
+
+                print(f"run tool '{tc.name}' with args:\n{args}\n")
+                logger.info(f"run tool '{tc.name}' with args:\n{args}\n")
+
+                if tc.name in ["python_code", "run_python_code", "run_code"]:
+                    code_to_run = args.get("code", "") if isinstance(args, dict) else str(args)
+                else:
+                    args_kwargs = ", ".join(f"{k}={repr(v)}" for k, v in args.items()) if isinstance(args, dict) else ""
+                    code_to_run = f"print({tc.name}({args_kwargs}))"
+
+                # Pick the appropriate MCP server
+                if tc.name == "run_tests" and isinstance(args, dict) and "test_list" in args:
+                    mcp_cmd = f"{sys.executable} mcp_tools_mbpp.py"
+                else:
+                    mcp_cmd = f"{sys.executable} mcp_tools_swebench.py"
+
+                if func:
+                    sandbox_res = run_in_sandbox(
+                        code=code_to_run,
+                        config=sbconfig,
+                        mcp_command=mcp_cmd
+                    )
+                else:
+                    sandbox_res = {"success": False, "error": f"Unknown {tc.name} tool", "output": ""}
+
+                if isinstance(sandbox_res, dict):
+                    output = sandbox_res.get("output") or sandbox_res.get("error") or ""
+                else:
+                    output = str(sandbox_res)
+
+                toolcall_log = {
+                    "role": "tool",
+                    "tool_call_id": tc.id,
+                    "name": tc.name,
+                    "content": output
+                }
+
+                messages.append(toolcall_log)
+
+            metric_logs.append(StepMetrics(
+                step=i,
+                input_tokens=turn.input_tokens,
+                output_tokens=turn.output_tokens,
+                request_time_ms=request_time,
+                api_url=URL,
+                model_name=model_name,
+                llm_output=turn.text if turn.text else "",
+                sandbox_input=str(turn.tool_calls),
+                sandbox_output=toolcall_log["content"],
+                retries=turn.retries ##Nombre de fois ou on a changer de cle API ? Ou alors, le nombre de retry avant de recevoir une reponse ?
+            ))
+
 
         if not metric_logs:
             logger.error("No successful LLM calls were made")
