@@ -10,6 +10,7 @@ import io
 import traceback
 import os
 import signal
+import queue as queue_mod
 
 MAX_OUTPUT_CHARS = 8000
 
@@ -40,7 +41,7 @@ class FinalAnswerException(BaseException):
 def final_answer(val):
     raise FinalAnswerException(str(val))
 
-def _sandbox_worker(code: str, config: SandboxConfig, queue: multiprocessing.Queue, mcp_command):
+def _sandbox_worker(code: str, config: SandboxConfig, conn: multiprocessing.Queue, mcp_command):
     """Executes Python code in a dedicated subprocess under security constraints.
 
     This function serves as the entry point for the `multiprocessing` worker. It:
@@ -77,102 +78,161 @@ def _sandbox_worker(code: str, config: SandboxConfig, queue: multiprocessing.Que
 
         exec_globals = {"__builtins__": get_sandbox_builtins(config),
                         "__name__": "__main__",
-                        "final_answer": FinalAnswerException.final_answer}
+                        "final_answer": final_answer}
 
         if client is not None:
             exec_globals.update(client.tools)
 
         with redirect_stdout(exit_buffer), redirect_stderr(error_buffer):
             try:
-                queue.put("READY")
+                conn.send("READY")
                 exec(code, exec_globals)
             except Exception:
                 exc_trace = traceback.format_exc()
                 if error_buffer.getvalue():
                     exc_trace += f"\n{error_buffer.getvalue()}"
                 out = _trunc_output(exit_buffer.getvalue())
-                queue.put({"success": False, "error": (f"{exc_trace}"), "output": out})
+                conn.send({"success": False, "error": (f"{exc_trace}"), "output": out})
             else:
                 out = _trunc_output(exit_buffer.getvalue())
-                queue.put({"success": True, "output": out})
+                conn.send({"success": True, "output": out})
     except Exception as e:
         out = _trunc_output(exit_buffer.getvalue())
         err = _trunc_error(error_buffer.getvalue() + f"\n{traceback.format_exc()}")
-        queue.put({"success": False, "error": err, "output": out})
+        conn.send({"success": False, "error": err, "output": out})
     except FinalAnswerException as fae:
-        queue.put({"success": True, "output": _trunc_output(exit_buffer.getvalue()), "final_answer": fae.value})
+        conn.send({"success": True, "output": _trunc_output(exit_buffer.getvalue()), "final_answer": fae.value})
     except KeyboardInterrupt:
         out = _trunc_output(exit_buffer.getvalue())
         err = _trunc_error(error_buffer.getvalue() + f"\nExecution interrupted by user.")
-        queue.put({"success": False, "error": err, "output": out})
+        conn.send({"success": False, "error": err, "output": out})
     except SystemExit:
         out = _trunc_output(exit_buffer.getvalue())
         err = _trunc_error(error_buffer.getvalue() + f"\nExecution terminated via sys.exit().")
-        queue.put({"success": False, "error": err, "output": out})
+        conn.send({"success": False, "error": err, "output": out})
     finally:
         if client is not None:
             client.stop()
 
+
+def _kill(process):
+    try:
+        pgid = os.getpgid(process.pid)
+        if pgid != os.getpgrp():          # ne jamais tuer son propre groupe
+            os.killpg(pgid, signal.SIGKILL)
+        else:
+            process.kill()
+    except Exception:
+        process.kill()
+    process.join()
+
 def run_in_sandbox(code: str, config: SandboxConfig, mcp_command: str = None):
-    """Main entry point to validate and run code inside the isolated Sandbox.
-
-    Performs static pre-validation via AST before instantiating an isolated
-    subprocess subject to a maximum execution timeout.
-
-    Args:
-        code (str): The Python code to execute.
-        config (SandboxConfig): Security parameters (timeouts, memory, allowed directories).
-        mcp_command (str | None, optional): Command to initialize the MCP server
-            (e.g., ``python3 -m mcp_tools_swebench``). Defaults to `None`.
-
-    Returns:
-        dict: A dictionary describing the execution result:
-            - ``success`` (bool): `True` if execution completed without exceptions.
-            - ``output`` (str): Captured print statements and standard output (`stdout`).
-            - ``error`` (str, optional): Full traceback or error message upon failure.
-    """
     test_syntax = check_code_safety(code)
     if not test_syntax["success"]:
         return test_syntax
 
-    queue = multiprocessing.SimpleQueue()
-    process = multiprocessing.Process(target=_sandbox_worker, args=(code, config, queue, mcp_command))
+    parent_conn, child_conn = multiprocessing.Pipe(duplex=False)
+    process = multiprocessing.Process(
+        target=_sandbox_worker, args=(code, config, child_conn, mcp_command)
+    )
     process.start()
-    try:
-        status = queue.get(timeout=5.0)
-    except Exception:
-        if process.is_alive():
-            try:
-                os.killpg(os.getpgid(process.pid), signal.SIGKILL)
-            except Exception:
-                process.kill()
-            process.join()
-        return {
-            "success": False,
-            "error": "Execution timed out.",
-            "output": "",
-        }
-    if status != "READY":
-        process.join()
-        return status
-    process.join(timeout=config.max_execution_time_seconds)
-    if process.is_alive():
-        try:
-            os.killpg(os.getpgid(process.pid), signal.SIGKILL)
-        except Exception:
-            process.kill()
-        process.join()
-        return {
-            "success": False,
-            "error": "Sandbox worker failed to initialize.",
-            "output": "",
-        }
-    if not queue.empty():
-        return queue.get()
+    child_conn.close()   # important : permet de détecter la mort de l'enfant (EOF)
 
-    return {
-        "success": False,
-        "error": "Process terminated abnormally (e.g. memory limit exceeded or system kill).",
-        "output": "",
-    }
+    try:
+        # 1. Initialisation
+        if not parent_conn.poll(35.0):
+            _kill(process)
+            return {"success": False, "error": "Sandbox worker failed to initialize.", "output": ""}
+        try:
+            status = parent_conn.recv()
+        except EOFError:
+            process.join()
+            return {"success": False, "error": "Worker died during initialization.", "output": ""}
+        if status != "READY":
+            process.join()
+            return status
+
+        # 2. Exécution
+        if not parent_conn.poll(config.max_execution_time_seconds):
+            _kill(process)
+            return {"success": False, "error": "Execution timed out.", "output": ""}
+        try:
+            result = parent_conn.recv()
+        except EOFError:
+            process.join()
+            return {"success": False,
+                    "error": "Process terminated abnormally (e.g. memory limit exceeded or system kill).",
+                    "output": ""}
+
+        process.join(timeout=5)
+        if process.is_alive():
+            _kill(process)
+        return result
+    finally:
+        parent_conn.close()
+
+
+# def run_in_sandbox(code: str, config: SandboxConfig, mcp_command: str = None):
+#     """Main entry point to validate and run code inside the isolated Sandbox.
+
+#     Performs static pre-validation via AST before instantiating an isolated
+#     subprocess subject to a maximum execution timeout.
+
+#     Args:
+#         code (str): The Python code to execute.
+#         config (SandboxConfig): Security parameters (timeouts, memory, allowed directories).
+#         mcp_command (str | None, optional): Command to initialize the MCP server
+#             (e.g., ``python3 -m mcp_tools_swebench``). Defaults to `None`.
+
+#     Returns:
+#         dict: A dictionary describing the execution result:
+#             - ``success`` (bool): `True` if execution completed without exceptions.
+#             - ``output`` (str): Captured print statements and standard output (`stdout`).
+#             - ``error`` (str, optional): Full traceback or error message upon failure.
+#     """
+    
+#     test_syntax = check_code_safety(code)
+#     if not test_syntax["success"]:
+#         return test_syntax
+
+#     queue = multiprocessing.SimpleQueue()
+#     process = multiprocessing.Process(target=_sandbox_worker, args=(code, config, queue, mcp_command))
+#     process.start()
+#     try:
+#         status = queue.get(timeout=5.0)
+#     except Exception:
+#         if process.is_alive():
+#             try:
+#                 os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+#             except Exception:
+#                 process.kill()
+#             process.join()
+#         return {
+#             "success": False,
+#             "error": "Execution timed out.",
+#             "output": "",
+#         }
+#     if status != "READY":
+#         process.join()
+#         return status
+#     process.join(timeout=config.max_execution_time_seconds)
+#     if process.is_alive():
+#         try:
+#             os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+#         except Exception:
+#             process.kill()
+#         process.join()
+#         return {
+#             "success": False,
+#             "error": "Sandbox worker failed to initialize.",
+#             "output": "",
+#         }
+#     if not queue.empty():
+#         return queue.get()
+
+#     return {
+#         "success": False,
+#         "error": "Process terminated abnormally (e.g. memory limit exceeded or system kill).",
+#         "output": "",
+#     }
 

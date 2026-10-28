@@ -4,7 +4,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from orchestrator.model import SandboxConfig
+from model import SandboxConfig
 from sandbox.executor import run_in_sandbox
 
 
@@ -102,7 +102,7 @@ def run_all_tests():
 
         # 11. Test d'intégration MCP (Couverture complète)
         print("[11/11] Test d'intégration MCP...")
-        mcp_script = Path("mcp/mcp_tools_swebench.py")
+        mcp_script = Path("mcp_tools_swebench.py")
 
         if mcp_script.exists():
             subprocess.run(["git", "init"], cwd=temp_dir, capture_output=True)
@@ -135,7 +135,7 @@ print(read_file(filepath='test_mcp.txt'))
 print("\\n--- SEARCH ---")
 print(search_code(pattern='return 42'))
 """
-            mcp_cmd = f"{sys.executable} mcp/mcp_tools_swebench.py"
+            mcp_cmd = f"{sys.executable} mcp_tools_swebench.py"
             res_mcp = run_in_sandbox(code_mcp, config, mcp_command=mcp_cmd)
 
             assert res_mcp["success"], f"L'exécution MCP a échoué : {res_mcp.get('error')}"

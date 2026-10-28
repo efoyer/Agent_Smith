@@ -1,7 +1,7 @@
 [project]
 name = "agent-smith"
 version = "0.1.0"
-description = "Add your description here"
+description = "Agent Smith MCP Project"
 readme = "README.md"
 requires-python = ">=3.10.0, <3.11"
 dependencies = [
@@ -17,8 +17,8 @@ agent-smith = "agent_smith:main"
 sandbox = "sandbox.cli:main"
 
 [build-system]
-requires = ["uv_build>=0.12.3,<0.13.0"]
-build-backend = "uv_build"
+requires = ["uv_build>=0.12.3,<0.13.0", "setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
 
-[tool.uv]
-package = false
+[tool.setuptools.packages.find]
+where = ["src"]
