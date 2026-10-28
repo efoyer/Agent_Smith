@@ -31,8 +31,8 @@ class ToolCallError(Exception):
         self.raw_text = raw_text
 
 class RateLimitError(Exception):
-    def __init__(self, message: str, raw_text: str = "") -> None:
-        super().__init__(message="Rate Limit Exceeded (Error code: 429). Please retry after some time or provide more API keys.")
+    def __init__(self, message: str="Rate Limit Exceeded (Error code: 429). Please retry after some time or provide more API keys.", raw_text: str = "") -> None:
+        super().__init__(message)
         self.raw_text = raw_text
 
 class HttpLLMClient:
@@ -49,15 +49,13 @@ class HttpLLMClient:
         """Tries native tool calling, falling back to XML/JSON prompt injection if unsupported."""
         if self.supports_native_tools:
             try:
-                print("test1")
                 return self._call_native_tools(messages, tools_schema)
             except APIError as e:
-                print("test2")
                 status = getattr(e, "status_code", None)
                 if status in (400, 404):
                     logger.error(f"Current model '{self.model}' does not support native tool_calls ({status}). Falling back to tool injection!")
                     self.supports_native_tools = False
-                elif status == 429:
+                elif status in (409, 429):
                     raise RateLimitError()
                 else:
                     raise
@@ -80,7 +78,7 @@ class HttpLLMClient:
                 self.api_key = self.key_manager.get_key()
             if status in (400, 404):
                 raise e   
-            if status == 429:
+            if status in (402, 429):
                 raise RateLimitError()
             else:
                 raise
@@ -107,7 +105,6 @@ class HttpLLMClient:
         fallback_messages = self._convert_messages_for_fallback(messages, tools_schema)
 
         try:
-            print("test3")
             response = self.client.chat.completions.create(
                 model=self.model,
                 messages=fallback_messages
@@ -117,7 +114,7 @@ class HttpLLMClient:
             if status in (400, 404) and not self.first_try:
                 self.key_manager.cd_key(self.api_key, 30)
                 self.api_key = self.key_manager.get_key()
-            if status == 429:
+            if status in (402, 429):
                 raise RateLimitError()
 
         input_tokens = response.usage.prompt_tokens

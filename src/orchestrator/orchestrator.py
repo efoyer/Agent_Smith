@@ -186,6 +186,7 @@ class Orchestrator:
                     code = tc.arguments['code']
                     break
 
+            print("test")
             metric_logs.append(StepMetrics(
                 step=i,
                 input_tokens=turn.input_tokens,
