@@ -32,7 +32,7 @@ class ToolCallError(Exception):
 
 class RateLimitError(Exception):
     def __init__(self, message: str, raw_text: str = "") -> None:
-        super().__init__(message)
+        super().__init__(message="Rate Limit Exceeded (Error code: 429). Please retry after some time or provide more API keys.")
         self.raw_text = raw_text
 
 class HttpLLMClient:
@@ -43,20 +43,22 @@ class HttpLLMClient:
         self.client = OpenAI(base_url=base_url, api_key=self.api_key)
         self.model = model
         self.supports_native_tools = True
+        self.first_try = True
 
     def generate(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
         """Tries native tool calling, falling back to XML/JSON prompt injection if unsupported."""
         if self.supports_native_tools:
             try:
+                print("test1")
                 return self._call_native_tools(messages, tools_schema)
             except APIError as e:
+                print("test2")
                 status = getattr(e, "status_code", None)
                 if status in (400, 404):
                     logger.error(f"Current model '{self.model}' does not support native tool_calls ({status}). Falling back to tool injection!")
                     self.supports_native_tools = False
-                if status == 429:
-                    logger.error("Rate Limit Exceeded (Error code: 429)")
-                    raise RateLimitError("Error code: 429")
+                elif status == 429:
+                    raise RateLimitError()
                 else:
                     raise
 
@@ -72,12 +74,14 @@ class HttpLLMClient:
             )
         except APIError as e:
             status = getattr(e, "status_code", None)
-            if status in (400, 404):
+            if status in (400, 404) and not self.first_try:
+                self.first_try = False
                 self.key_manager.cd_key(self.api_key, 30)
                 self.api_key = self.key_manager.get_key()
+            if status in (400, 404):
+                raise e   
             if status == 429:
-                logger.error("Rate Limit Exceeded (Error code: 429)")
-                raise RateLimitError("Error code: 429")
+                raise RateLimitError()
             else:
                 raise
 
@@ -103,18 +107,18 @@ class HttpLLMClient:
         fallback_messages = self._convert_messages_for_fallback(messages, tools_schema)
 
         try:
+            print("test3")
             response = self.client.chat.completions.create(
                 model=self.model,
                 messages=fallback_messages
             )
         except APIError as e:
             status = getattr(e, "status_code", None)
-            if status in (400, 404):
+            if status in (400, 404) and not self.first_try:
                 self.key_manager.cd_key(self.api_key, 30)
                 self.api_key = self.key_manager.get_key()
             if status == 429:
-                logger.error("Rate Limit Exceeded (Error code: 429)")
-                raise RateLimitError("Error code: 429")
+                raise RateLimitError()
 
         input_tokens = response.usage.prompt_tokens
         output_tokens = response.usage.completion_tokens
@@ -171,7 +175,7 @@ class HttpLLMClient:
                 ))
             elif block_content:
                 error_msg = f"ToolCall ('{block_content[:100]}') was NOT a valid JSON or tool format"
-                print(f"Debug: invalid JSON. ERROR: '{error_msg}'")
+                logger.debug(f"invalid JSON. ERROR: '{error_msg}'")
                 raise ToolCallError(error_msg, raw_text=raw_text)
 
         return AgentTurn(

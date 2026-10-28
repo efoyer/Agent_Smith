@@ -1,3 +1,3 @@
-from orchestrator.orchestrator import Orchestrator
+from orchestrator.orchestrator import Orchestrator, SolutionOutput
 
-__all__ = ["Orchestrator"]
+__all__ = ["Orchestrator", "SolutionOutput"]

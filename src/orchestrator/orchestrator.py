@@ -30,7 +30,7 @@ class Orchestrator:
             3. Dependencies: Strictly use the standard library and explicitly authorized modules. Do not import external packages unless specified.
 
             ### OUTPUT FORMAT (CRITICAL):
-            - If it does not already exist, create an 'output' folder.
+            - If it does not already exist, create an 'output' folder where you will create the files.
             - When you are ready to deliver your final solution, format your response EXACTLY as follows:
             <final_answer>
             ```python
@@ -66,8 +66,9 @@ class Orchestrator:
 
         solved = False
         for i in range(iter):
+            if solved:
+                break
             request_start = time.perf_counter_ns()
-
             try:
                 turn = http_cli.generate(messages, tools_schema)
             except ToolCallError as e:
@@ -97,14 +98,26 @@ class Orchestrator:
                 ]
             })
 
-            print(f"Response:\n{messages[-1]['content']}\n\n")
             logger.info(f"Response:\n{messages[-1]['content']}\n\n")
 
             if not turn.tool_calls:
                 # No tool calls made; if answer provided or finished, check for final answer
                 if turn.text and FINAL_ANSWER_RE.search(turn.text):
                     solved = True
-                    code = FINAL_ANSWER_RE.search(turn.text)
+                    match = FINAL_ANSWER_RE.search(turn.text)
+                    code = match.group(1).strip() if match else ""
+                    metric_logs.append(StepMetrics(
+                        step=i,
+                        input_tokens=turn.input_tokens,
+                        output_tokens=turn.output_tokens,
+                        request_time_ms=request_time,
+                        api_url=URL,
+                        model_name=model_name,
+                        llm_output=turn.text if turn.text else "",
+                        sandbox_input="",
+                        sandbox_output="",
+                        retries=turn.retries ##nombre de retry avant de recevoir une reponse ?
+                    ))
                     break
                 else:
                     messages.append({
@@ -118,12 +131,9 @@ class Orchestrator:
                     continue
 
             for tc in turn.tool_calls:
-                func = available_tools.get(tc.name)
-
-                if tc.name == "final_answer":
-                    solved = True
-                    code = tc.arguments
+                if solved:
                     break
+                func = available_tools.get(tc.name)
 
                 sbconfig = SandboxConfig()
 
@@ -134,7 +144,6 @@ class Orchestrator:
                     except Exception:
                         args = {"raw": args}
 
-                print(f"run tool '{tc.name}' with args:\n{args}\n")
                 logger.info(f"run tool '{tc.name}' with args:\n{args}\n")
 
                 if tc.name in ["python_code", "run_python_code", "run_code"]:
@@ -172,6 +181,11 @@ class Orchestrator:
 
                 messages.append(toolcall_log)
 
+                if tc.name == "final_answer":
+                    solved = True
+                    code = tc.arguments['code']
+                    break
+
             metric_logs.append(StepMetrics(
                 step=i,
                 input_tokens=turn.input_tokens,
@@ -182,18 +196,17 @@ class Orchestrator:
                 llm_output=turn.text if turn.text else "",
                 sandbox_input=str(turn.tool_calls),
                 sandbox_output=toolcall_log["content"],
-                retries=turn.retries ##Nombre de fois ou on a changer de cle API ? Ou alors, le nombre de retry avant de recevoir une reponse ?
+                retries=turn.retries ##nombre de retry avant de recevoir une reponse ?
             ))
 
-
         if not metric_logs:
+            
             logger.error("No successful LLM calls were made")
             return None
 
         total_time = time.perf_counter() - start_time
         last_output = metric_logs[-1].llm_output
-        match = FINAL_ANSWER_RE.search(last_output)
-        code = match.group(1).strip() if match else ""
+        logger.debug(last_output)
 
         solution = SolutionOutput(
             task_id="",
@@ -209,8 +222,5 @@ class Orchestrator:
             system_prompt=self.system_prompt,
             error=None if solved else "No valid <final_answer> produced",
         )
-
-        with open("output.md", "w") as file:
-            file.write(code)
 
         return solution
