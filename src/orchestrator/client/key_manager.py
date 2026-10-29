@@ -1,8 +1,10 @@
 import os
 import time
 import heapq
+import logging
 from dotenv import load_dotenv
 
+logger = logging.getLogger(__name__)
 
 class KeyManager():
 
@@ -42,4 +44,5 @@ class KeyManager():
             if k == key:
                 self.api_queue[i] = (time.time() + retry_after, key)
                 heapq.heapify(self.api_queue)
+                logger.info(f"Permutting to the next API key")
                 break

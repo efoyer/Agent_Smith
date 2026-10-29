@@ -173,6 +173,7 @@ class Orchestrator:
                         config=sbconfig,
                         mcp_command=mcp_command
                     )
+                    logger.info(sandbox_res)
                 else:
                     sandbox_res = {"success": False, "error": f"Unknown {tc.name} tool", "output": ""}
 
@@ -211,6 +212,7 @@ class Orchestrator:
         if not metric_logs:
             raise RuntimeError("No successful LLM calls were made")
         if not code:
+            logger.debug(messages)
             raise RuntimeError(f"Ran out of iterations (max_iter: {max_iter})")
 
         total_time = time.perf_counter() - start_time
