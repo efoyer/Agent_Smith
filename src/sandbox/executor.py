@@ -1,238 +1,247 @@
-from model import SandboxConfig
-from .security import disable_network, get_sandbox_builtins, check_code_safety, ValidImport, secure_module
-from contextlib import redirect_stderr, redirect_stdout
-from .mcp_client import MCPClient
-from pathlib import Path
-import resource
-import multiprocessing
-import sys
 import io
-import traceback
+import multiprocessing
 import os
+import resource
 import signal
-import queue as queue_mod
+import sys
+import traceback
+from contextlib import redirect_stderr, redirect_stdout
+
+from model import SandboxConfig
+from .mcp_client import MCPClient
+from .security import (
+    ValidImport,
+    check_code_safety,
+    disable_network,
+    get_sandbox_builtins,
+    secure_module,
+)
 
 MAX_OUTPUT_CHARS = 8000
 
-def _limit_memory(config: SandboxConfig):
-    """Sets the maximum virtual memory (RAM) limit allocated to the current process.
 
-    Args:
-        config (SandboxConfig): Configuration object containing the memory
-            limit in megabytes (`max_memory_mb`).
-    """
+def _limit_memory(config: SandboxConfig):
+    """Définit la limite maximale de mémoire virtuelle (RAM) allouée au processus."""
     max_memory = config.max_memory_mb * 1024 * 1024
     resource.setrlimit(resource.RLIMIT_AS, (max_memory, max_memory))
+
 
 def _trunc_output(text: str, max_chars: int = MAX_OUTPUT_CHARS):
     if len(text) > max_chars:
         return text[:max_chars] + "\n[Output truncated due to size limit]"
     return text
 
+
 def _trunc_error(text: str, max_chars: int = MAX_OUTPUT_CHARS):
     if len(text) > max_chars:
-        return text[max_chars // 2:max_chars] + text[:max_chars // 2] + "\n[Error output truncated due to size limit]"
+        return text[max_chars // 2 : max_chars] + text[: max_chars // 2] + "\n[Error output truncated due to size limit]"
     return text
+
 
 class FinalAnswerException(BaseException):
     def __init__(self, value):
         self.value = value
-    
-def final_answer(val):
-    raise FinalAnswerException(str(val))
 
-def _sandbox_worker(code: str, config: SandboxConfig, conn: multiprocessing.Queue, mcp_command):
-    """Executes Python code in a dedicated subprocess under security constraints.
 
-    This function serves as the entry point for the `multiprocessing` worker. It:
-    1. Initializes the connection to the MCP server if a command is provided.
-    2. Applies system restrictions (RAM memory, network, import filtering).
-    3. Prepares the restricted global scope (filtered `__builtins__` + MCP functions).
-    4. Redirects `stdout` and `stderr` to capture user code output.
-    5. Executes the code via `exec()` and sends the result dictionary through the `queue`.
-    6. Guarantees the shutdown of the MCP client in the `finally` block.
+class SafeCallable:
+    """Enveloppe les fonctions pour bloquer l'évasion via object.__getattribute__."""
 
-    Args:
-        code (str): The dynamic Python script to execute.
-        config (SandboxConfig): Configuration settings for sandbox constraints.
-        queue (multiprocessing.Queue): Inter-process queue to return the result.
-        mcp_command (str | None): Command to launch the MCP tool server,
-            or `None` if no MCP server is required.
-    """
+    __slots__ = ["_func"]
+
+    def __init__(self, func):
+        object.__setattr__(self, "_func", func)
+
+    def __getattribute__(self, name):
+        if name == "__call__":
+            return object.__getattribute__(self, name)
+        from .security import SecurityError
+
+        raise SecurityError(f"Access to internal attribute '{name}' on SafeCallable is strictly forbidden.")
+
+    def __call__(self, *args, **kwargs):
+        func = object.__getattribute__(self, "_func")
+        return func(*args, **kwargs)
+
+
+def _timeout_handler(signum, frame):
+    """Intercepte les signaux SIGXCPU et SIGALRM en cas de dépassement de temps."""
+    raise TimeoutError("Execution timed out.")
+
+
+def _sandbox_worker(config: SandboxConfig, conn, mcp_command: str | None = None):
+    """Processus de travail persistant de la Sandbox (REPL)."""
     try:
         os.setsid()
     except Exception:
         pass
 
     client = None
-    exit_buffer = io.StringIO()
-    error_buffer = io.StringIO()
     try:
+        # 1. Initialisation MCP
         if mcp_command is not None:
             client = MCPClient(mcp_command)
             client.connect()
+
+        # 2. Sécurité système
         _limit_memory(config)
         disable_network()
         secure_module(config)
         sys.meta_path.insert(0, ValidImport(config))
 
-        exec_globals = {"__builtins__": get_sandbox_builtins(config),
-                        "__name__": "__main__",
-                        "final_answer": final_answer}
+        # 3. Association des gestionnaires de signaux de timeout
+        signal.signal(signal.SIGXCPU, _timeout_handler)
+        signal.signal(signal.SIGALRM, _timeout_handler)
+
+        def _trigger_final(val):
+            raise FinalAnswerException(str(val))
+
+        exec_globals = {
+            "__builtins__": get_sandbox_builtins(config),
+            "__name__": "__main__",
+            "final_answer": SafeCallable(_trigger_final),
+        }
 
         if client is not None:
-            exec_globals.update(client.tools)
+            exec_globals.update({k: SafeCallable(v) for k, v in client.tools.items()})
 
-        with redirect_stdout(exit_buffer), redirect_stderr(error_buffer):
+        conn.send("READY")
+
+        # 4. Boucle persistance REPL
+        while True:
             try:
-                conn.send("READY")
-                exec(code, exec_globals)
-            except Exception:
-                exc_trace = traceback.format_exc()
-                if error_buffer.getvalue():
-                    exc_trace += f"\n{error_buffer.getvalue()}"
-                out = _trunc_output(exit_buffer.getvalue())
-                conn.send({"success": False, "error": (f"{exc_trace}"), "output": out})
-            else:
-                out = _trunc_output(exit_buffer.getvalue())
-                conn.send({"success": True, "output": out})
-    except Exception as e:
-        out = _trunc_output(exit_buffer.getvalue())
-        err = _trunc_error(error_buffer.getvalue() + f"\n{traceback.format_exc()}")
-        conn.send({"success": False, "error": err, "output": out})
-    except FinalAnswerException as fae:
-        conn.send({"success": True, "output": _trunc_output(exit_buffer.getvalue()), "final_answer": fae.value})
-    except KeyboardInterrupt:
-        out = _trunc_output(exit_buffer.getvalue())
-        err = _trunc_error(error_buffer.getvalue() + f"\nExecution interrupted by user.")
-        conn.send({"success": False, "error": err, "output": out})
-    except SystemExit:
-        out = _trunc_output(exit_buffer.getvalue())
-        err = _trunc_error(error_buffer.getvalue() + f"\nExecution terminated via sys.exit().")
-        conn.send({"success": False, "error": err, "output": out})
+                code = conn.recv()
+                if code == "STOP":
+                    break
+
+                # Ajustement de la limite douce CPU sans toucher à la limite dure
+                try:
+                    soft, hard = resource.getrlimit(resource.RLIMIT_CPU)
+                    usage = resource.getrusage(resource.RUSAGE_SELF)
+                    current_cpu = usage.ru_utime + usage.ru_stime
+                    max_cpu = max(1, int(config.max_execution_time_seconds))
+                    resource.setrlimit(resource.RLIMIT_CPU, (int(current_cpu) + max_cpu, hard))
+                except Exception:
+                    pass
+
+                # Armement de l'alarme temps-réel (fallback)
+                timeout_sec = max(1, int(config.max_execution_time_seconds))
+                signal.alarm(timeout_sec)
+
+                exit_buffer = io.StringIO()
+                error_buffer = io.StringIO()
+
+                with redirect_stdout(exit_buffer), redirect_stderr(error_buffer):
+                    try:
+                        exec(code, exec_globals)
+                        signal.alarm(0)
+                        out = _trunc_output(exit_buffer.getvalue())
+                        conn.send({"success": True, "output": out})
+
+                    except TimeoutError as e:
+                        signal.alarm(0)
+                        out = _trunc_output(exit_buffer.getvalue())
+                        conn.send({"success": False, "error": _trunc_error(str(e)), "output": out})
+
+                    except FinalAnswerException as fae:
+                        signal.alarm(0)
+                        out = _trunc_output(exit_buffer.getvalue())
+                        conn.send({"success": True, "output": out, "final_answer": fae.value})
+
+                    except KeyboardInterrupt:
+                        signal.alarm(0)
+                        out = _trunc_output(exit_buffer.getvalue())
+                        err = _trunc_error(error_buffer.getvalue() + "\nExecution interrupted by user.")
+                        conn.send({"success": False, "error": err, "output": out, "status": "keyboard_interrupt"})
+
+                    except SystemExit:
+                        signal.alarm(0)
+                        out = _trunc_output(exit_buffer.getvalue())
+                        err = _trunc_error(error_buffer.getvalue() + "\nExecution terminated via sys.exit().")
+                        conn.send({"success": False, "error": err, "output": out, "status": "system_exit"})
+
+                    except Exception:
+                        signal.alarm(0)
+                        out = _trunc_output(exit_buffer.getvalue())
+                        err = _trunc_error(error_buffer.getvalue() + "\n" + traceback.format_exc())
+                        conn.send({"success": False, "error": err, "output": out})
+
+            except EOFError:
+                break
     finally:
+        signal.alarm(0)
         if client is not None:
             client.stop()
 
 
-def _kill(process):
-    try:
-        pgid = os.getpgid(process.pid)
-        if pgid != os.getpgrp():          # ne jamais tuer son propre groupe
-            os.killpg(pgid, signal.SIGKILL)
+class SandboxSession:
+    def __init__(self, config: SandboxConfig, mcp_command: str | None = None):
+        self.config = config
+        self.parent_conn, self.child_conn = multiprocessing.Pipe(duplex=True)
+        self.process = multiprocessing.Process(
+            target=_sandbox_worker, args=(config, self.child_conn, mcp_command)
+        )
+        self.process.start()
+
+        if not self.parent_conn.poll(35.0):
+            self.close()
+            raise RuntimeError("Le worker Sandbox n'a pas répondu dans le délai d'initialisation.")
+
+        try:
+            status = self.parent_conn.recv()
+            if status != "READY":
+                self.close()
+                raise RuntimeError(f"L'initialisation de la sandbox a échoué: {status}")
+        except EOFError:
+            self.close()
+            raise RuntimeError("Le worker de la sandbox s'est arrêté pendant l'initialisation.")
+
+    def run(self, code: str) -> dict:
+        test_syntax = check_code_safety(code)
+        if not test_syntax["success"]:
+            return test_syntax
+
+        self.parent_conn.send(code)
+        wall_clock_timeout = float(self.config.max_execution_time_seconds) + 5.0
+
+        if self.parent_conn.poll(wall_clock_timeout):
+            try:
+                res = self.parent_conn.recv()
+            except EOFError:
+                return {
+                    "success": False,
+                    "error": "Processus terminé anormalement (ex: limite mémoire RAM dépassée ou SIGKILL).",
+                    "output": "",
+                }
+
+            if isinstance(res, dict):
+                if res.get("status") == "keyboard_interrupt":
+                    raise KeyboardInterrupt()
+            return res
         else:
-            process.kill()
-    except Exception:
-        process.kill()
-    process.join()
+            self.close()
+            return {
+                "success": False,
+                "error": "Execution timed out (worker no longer responding).",
+                "output": "",
+            }
 
-def run_in_sandbox(code: str, config: SandboxConfig, mcp_command: str = None):
-    test_syntax = check_code_safety(code)
-    if not test_syntax["success"]:
-        return test_syntax
+    def close(self):
+        try:
+            self.parent_conn.send("STOP")
+        except Exception:
+            pass
 
-    parent_conn, child_conn = multiprocessing.Pipe(duplex=False)
-    process = multiprocessing.Process(
-        target=_sandbox_worker, args=(code, config, child_conn, mcp_command)
-    )
-    process.start()
-    child_conn.close()   # important : permet de détecter la mort de l'enfant (EOF)
+        self.process.join(2)
+        if self.process.is_alive():
+            try:
+                os.killpg(os.getpgid(self.process.pid), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
 
+
+def run_in_sandbox(code: str, config: SandboxConfig, mcp_command: str | None = None) -> dict:
+    session = SandboxSession(config, mcp_command=mcp_command)
     try:
-        # 1. Initialisation
-        if not parent_conn.poll(35.0):
-            _kill(process)
-            return {"success": False, "error": "Sandbox worker failed to initialize.", "output": ""}
-        try:
-            status = parent_conn.recv()
-        except EOFError:
-            process.join()
-            return {"success": False, "error": "Worker died during initialization.", "output": ""}
-        if status != "READY":
-            process.join()
-            return status
-
-        # 2. Exécution
-        if not parent_conn.poll(config.max_execution_time_seconds):
-            _kill(process)
-            return {"success": False, "error": "Execution timed out.", "output": ""}
-        try:
-            result = parent_conn.recv()
-        except EOFError:
-            process.join()
-            return {"success": False,
-                    "error": "Process terminated abnormally (e.g. memory limit exceeded or system kill).",
-                    "output": ""}
-
-        process.join(timeout=5)
-        if process.is_alive():
-            _kill(process)
-        return result
+        return session.run(code)
     finally:
-        parent_conn.close()
-
-
-# def run_in_sandbox(code: str, config: SandboxConfig, mcp_command: str = None):
-#     """Main entry point to validate and run code inside the isolated Sandbox.
-
-#     Performs static pre-validation via AST before instantiating an isolated
-#     subprocess subject to a maximum execution timeout.
-
-#     Args:
-#         code (str): The Python code to execute.
-#         config (SandboxConfig): Security parameters (timeouts, memory, allowed directories).
-#         mcp_command (str | None, optional): Command to initialize the MCP server
-#             (e.g., ``python3 -m mcp_tools_swebench``). Defaults to `None`.
-
-#     Returns:
-#         dict: A dictionary describing the execution result:
-#             - ``success`` (bool): `True` if execution completed without exceptions.
-#             - ``output`` (str): Captured print statements and standard output (`stdout`).
-#             - ``error`` (str, optional): Full traceback or error message upon failure.
-#     """
-    
-#     test_syntax = check_code_safety(code)
-#     if not test_syntax["success"]:
-#         return test_syntax
-
-#     queue = multiprocessing.SimpleQueue()
-#     process = multiprocessing.Process(target=_sandbox_worker, args=(code, config, queue, mcp_command))
-#     process.start()
-#     try:
-#         status = queue.get(timeout=5.0)
-#     except Exception:
-#         if process.is_alive():
-#             try:
-#                 os.killpg(os.getpgid(process.pid), signal.SIGKILL)
-#             except Exception:
-#                 process.kill()
-#             process.join()
-#         return {
-#             "success": False,
-#             "error": "Execution timed out.",
-#             "output": "",
-#         }
-#     if status != "READY":
-#         process.join()
-#         return status
-#     process.join(timeout=config.max_execution_time_seconds)
-#     if process.is_alive():
-#         try:
-#             os.killpg(os.getpgid(process.pid), signal.SIGKILL)
-#         except Exception:
-#             process.kill()
-#         process.join()
-#         return {
-#             "success": False,
-#             "error": "Sandbox worker failed to initialize.",
-#             "output": "",
-#         }
-#     if not queue.empty():
-#         return queue.get()
-
-#     return {
-#         "success": False,
-#         "error": "Process terminated abnormally (e.g. memory limit exceeded or system kill).",
-#         "output": "",
-#     }
-
+        session.close()

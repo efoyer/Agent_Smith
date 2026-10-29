@@ -138,8 +138,24 @@ BLACKLIST = {
 }
 
 
+class SafeCallable:
+    __slots__ = ["_func"]
+    def __init__(self, func):
+        object.__setattr__(self, "_func", func)
+
+    def __getattribute__(self, name):
+        if name == "__call__":
+            return object.__getattribute__(self, name)
+        raise SecurityError(f"Access to internal attribute '{name}' on SafeCallable is strictly forbidden.")
+
+    def __call__(self, *args, **kwds):
+        func = object.__getattribute__(self, "_func")
+        return func(*args, **kwds)
+
+
 class SecurityError(Exception):
     pass
+
 
 class SecurityVisitor(ast.NodeVisitor):
     """AST Node Visitor that inspects code structure for dangerous attribute access."""
@@ -157,6 +173,21 @@ class SecurityVisitor(ast.NodeVisitor):
             raise SecurityError(f"{node.attr} is not allowed. List of forbidden attributes: {', '.join(BLACKLIST)}")
         self.generic_visit(node)
 
+    def visit_Constant(self, node):
+        if isinstance(node.value, str) and node.value in BLACKLIST:
+            raise SecurityError(f"Access to attribute '{node.value}' is forbidden.")
+        self.generic_visit(node)
+
+def is_import_allowed(fullname: str, authorized_imports: list[str]):
+    if fullname in authorized_imports:
+        return True
+    for auth in authorized_imports:
+        if auth.endswith(".*"):
+            parent = auth[:-2]
+            if fullname == parent or fullname.startswith(parent + "."):
+                return True
+    return False
+
 
 class ValidImport(MetaPathFinder):
     """Meta path finder that intercepts module imports to enforce an import allowlist."""
@@ -168,7 +199,7 @@ class ValidImport(MetaPathFinder):
         """
         self.config = config
 
-    def find_spec(self, fullname, path, target = None):
+    def find_spec(self, fullname, path, target=None):
         """Checks whether a module import request is allowed by the sandbox policy.
 
         Args:
@@ -183,19 +214,12 @@ class ValidImport(MetaPathFinder):
         Raises:
             ImportError: If the requested module is not present in `authorized_imports`.
         """
-        parts = fullname.split(".")
-        for i in range(1, len(parts) + 1):
-            libname = ".".join(parts[:i])
-            if (libname in self.config.authorized_imports or
-                (f"{libname}.*" in self.config.authorized_imports)):
-                return None          
-        allowed_str = ", ".join(self.config.authorized_imports)
-        raise ImportError(f"Importing the '{fullname}' module is prohibited by the sandbox security policy."
-                          f"Authorized module: {allowed_str}")
-
-    
-        
-        
+        if not is_import_allowed(fullname, self.config.authorized_imports):
+            raise ImportError(
+                f"Importing the '{fullname}' module is prohibited by the sandbox security policy. "
+                f"Authorized module: {', '.join(self.config.authorized_imports)}"
+            )
+        return None
 
 
 def _validate_path(filepath, config: SandboxConfig):
@@ -281,19 +305,10 @@ def secure_module(config: SandboxConfig):
         if root_package in protected_core:
             continue
 
-        parts = module_name.split(".")
-        is_allowed = False
-        for i in range(1, len(parts) + 1):
-            prefix = ".".join(parts[:i])
-            if prefix in config.authorized_imports or (
-                f"{prefix}.*" in config.authorized_imports
-            ):
-                is_allowed = True
-                break
-
-        if not is_allowed:
+        if not is_import_allowed(module_name, config.authorized_imports):
             sys.modules[module_name] = None
-        
+
+
 def _make_safe_open():
     native_open = builtins.open
     def get_safe_open(config: SandboxConfig):
@@ -318,13 +333,13 @@ def _make_safe_open():
         ):
             abs_path = validate_path(filepath=file, config=config)
             return native_open(file=abs_path,
-                                mode=mode,
-                                buffering=buffering,
-                                encoding=encoding,
-                                errors=errors,
-                                newline=newline,
-                                closefd=closefd,
-                                opener=opener)
+                               mode=mode,
+                               buffering=buffering,
+                               encoding=encoding,
+                               errors=errors,
+                               newline=newline,
+                               closefd=closefd,
+                               opener=opener)
         clean_globals = {
             "__name__": 'open',
             "__doc__": "Sandboxed open function."
@@ -339,6 +354,8 @@ def _make_safe_open():
 
         return isolated_safe_open
     return get_safe_open
+
+
 get_safe_open = _make_safe_open()
 
 
@@ -346,45 +363,45 @@ def _block_network(*args, **kwargs):
     """Helper callback that unconditionally raises a `PermissionError` on network calls."""
     raise PermissionError("Network access is disabled in the sandbox policy.")
 
+
 def disable_network():
     """Monkey-patches `socket.socket` and `socket.getaddrinfo` to block all outgoing network connections."""
     for attr in _SOCKET_TARGETS:
         if hasattr(socket, attr):
             _native_setattr(socket, attr, _block_network)
 
+
 def restore_network():
     """Restores original native socket implementations."""
     for attr, orig_func in _native_socket_attrs.items():
         _native_setattr(socket, attr, orig_func)
 
+
 def _safe_getattr(object, name, *args):
     if name in BLACKLIST:
         raise SecurityError(f"Access to attribute '{name}' is forbidden via getattr.")
-    return  _native_getattr(object, name, *args)
+    return _native_getattr(object, name, *args)
+
 
 def _safe_setattr(object, name, *args):
     if name in BLACKLIST:
         raise SecurityError(f"Access to attribute '{name}' is forbidden via setattr.")
     return _native_setattr(object, name, *args)
 
+
 def get_safe_import(config: SandboxConfig):
     def safe_import(name, globals=None, locals=None, fromlist=(), level=0):
-        parts = name.split(".")
-        is_allowed = False
-        for i in range(1, len(parts) + 1):
-            libname = ".".join(parts[:i])
-            if (libname in config.authorized_imports or
-                (f"{libname}.*" in config.authorized_imports)):
-                is_allowed = True
-                break
-        if not is_allowed:
+        if not is_import_allowed(name, config.authorized_imports):
             allowed_str = ", ".join(config.authorized_imports)
-            raise ImportError(f"Importing the '{name}' module is prohibited by the sandbox security policy."
-                            f"Authorized module: {allowed_str}")
+            raise ImportError(
+                f"Importing the '{name}' module is prohibited by the sandbox security policy. "
+                f"Authorized module: {allowed_str}"
+            )
         mod = _native_import(name, globals, locals, fromlist, level)
 
         if name == "operator":
             orig_attrgetter = mod.attrgetter
+
             def safe_attrgetter(*items):
                 for item in items:
                     if any(forbidden in str(item) for forbidden in BLACKLIST):
@@ -393,7 +410,6 @@ def get_safe_import(config: SandboxConfig):
             mod.attrgetter = safe_attrgetter
         return mod
     return safe_import
-
 
 
 def get_sandbox_builtins(config: SandboxConfig):
@@ -416,6 +432,7 @@ def get_sandbox_builtins(config: SandboxConfig):
     safe_builtins["__import__"] = get_safe_import(config)
 
     return safe_builtins
+
 
 def check_code_safety(code: str):
     """Performs static code safety checks using AST parsing and visitor validation.
