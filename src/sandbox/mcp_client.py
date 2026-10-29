@@ -4,6 +4,31 @@ import asyncio
 import threading
 import shlex
 import os
+import json
+
+
+def generate_manual(tools):
+    sections = [
+        "Available tools",
+        "Call these functions directly from Python.",
+        "Use keyword arguments and print results to observe them.",
+    ]
+
+    for tool in tools:
+        sections.append(
+            f"\nTool: {tool.name}\n"
+            f"Description: {tool.description or 'No description provided.'}\n"
+            "Parameters (JSON Schema):\n"
+            f"{json.dumps(tool.inputSchema, indent=2, ensure_ascii=False)}"
+        )
+
+    sections.append(
+        "\nSandbox function: final_answer(answer_string)\n"
+        "Submit the final solution and terminate the task."
+    )
+
+    return "\n".join(sections)
+
 
 class MCPClient:
     """Bridge between synchronous Python execution and asynchronous MCP servers.
@@ -51,6 +76,7 @@ class MCPClient:
                     self.session = session
                     await self.session.initialize()
                     response = await self.session.list_tools()
+                    self.manual = generate_manual(response.tools)
                     self._stop_event = asyncio.Event()
                     for tool in response.tools:
                         self.tools[tool.name] = self._make_wrapper(tool.name)

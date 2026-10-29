@@ -4,6 +4,7 @@ from sandbox import run_in_sandbox
 import dataclasses
 import logging
 import time
+from sandbox.mcp_client import MCPClient
 import re
 import json
 import sys
@@ -47,7 +48,8 @@ class Orchestrator:
             tools_schema: list,
             available_tools: dict,
             URL: str,
-            iter: int = 5,
+            mcp_command: str,
+            iter: int = 5
             ) -> SolutionOutput | None:
         start_time = time.perf_counter()
 
@@ -58,9 +60,15 @@ class Orchestrator:
 
         if not api_key:
             raise cur_key_man.NoAPIKeysProvided
-
+        client = MCPClient(mcp_command)
+        try:
+            client.connect()
+            manual = client.manual
+        finally:
+            client.stop()
+        full_system_prompt = self.system_prompt + "\n\n" + manual
         messages = [
-            {"role": "system", "content": self.system_prompt},
+            {"role": "system", "content": full_system_prompt},
             {"role": "user", "content": user_prompt},
         ]
 
@@ -153,7 +161,7 @@ class Orchestrator:
                     sandbox_res = run_in_sandbox(
                         code=code_to_run,
                         config=sbconfig,
-                        mcp_command=mcp_cmd
+                        mcp_command=mcp_command
                     )
                 else:
                     sandbox_res = {"success": False, "error": f"Unknown {tc.name} tool", "output": ""}
@@ -206,7 +214,7 @@ class Orchestrator:
             total_output_tokens=sum(s.output_tokens for s in metric_logs),
             total_time_seconds=total_time,
             steps=metric_logs,
-            system_prompt=self.system_prompt,
+            system_prompt=full_system_prompt,
             error=None if solved else "No valid <final_answer> produced",
         )
 
