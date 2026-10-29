@@ -1,10 +1,13 @@
 import json
 import re
 import uuid
+import logging
+from .key_manager import KeyManager
 from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional
 from openai import OpenAI, APIError
 
+logger = logging.getLogger(__name__)
 
 @dataclass
 class ToolCall:
@@ -27,12 +30,20 @@ class ToolCallError(Exception):
         super().__init__(message)
         self.raw_text = raw_text
 
+class RateLimitError(Exception):
+    def __init__(self, message: str="Rate Limit Exceeded (Error code: 429). Please retry after some time or provide more API keys.", raw_text: str = "") -> None:
+        super().__init__(message)
+        self.raw_text = raw_text
+
 class HttpLLMClient:
 
-    def __init__(self, base_url: str, api_key: str, model: str):
-        self.client = OpenAI(base_url=base_url, api_key=api_key)
+    def __init__(self, base_url: str, key_manager: KeyManager, model: str):
+        self.key_manager = key_manager
+        self.api_key = self.key_manager.get_key()
+        self.client = OpenAI(base_url=base_url, api_key=self.api_key)
         self.model = model
         self.supports_native_tools = True
+        self.first_try = True
 
     def generate(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
         """Tries native tool calling, falling back to XML/JSON prompt injection if unsupported."""
@@ -42,8 +53,10 @@ class HttpLLMClient:
             except APIError as e:
                 status = getattr(e, "status_code", None)
                 if status in (400, 404):
-                    print(f"Current model '{self.model}' does not support native tool_calls ({status}). Falling back to tool injection!")
+                    logger.error(f"Current model '{self.model}' does not support native tool_calls ({status}). Falling back to tool injection!")
                     self.supports_native_tools = False
+                elif status in (409, 429):
+                    raise RateLimitError()
                 else:
                     raise
 
@@ -51,11 +64,24 @@ class HttpLLMClient:
 
     def _call_native_tools(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
         """Mode A: Standard API Tools."""
-        response = self.client.chat.completions.create(
-            model=self.model,
-            messages=messages,
-            tools=tools_schema
-        )
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=messages,
+                tools=tools_schema
+            )
+        except APIError as e:
+            status = getattr(e, "status_code", None)
+            if status in (400, 404) and not self.first_try:
+                self.first_try = False
+                self.key_manager.cd_key(self.api_key, 30)
+                self.api_key = self.key_manager.get_key()
+            if status in (400, 404):
+                raise e
+            if status in (402, 429):
+                raise RateLimitError()
+            else:
+                raise
 
         input_tokens = response.usage.prompt_tokens
         output_tokens = response.usage.completion_tokens
@@ -78,10 +104,18 @@ class HttpLLMClient:
         """Mode B: Compatible with 100% of models (injects tools as plain text into the prompt)."""
         fallback_messages = self._convert_messages_for_fallback(messages, tools_schema)
 
-        response = self.client.chat.completions.create(
-            model=self.model,
-            messages=fallback_messages,
-        )
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=fallback_messages
+            )
+        except APIError as e:
+            status = getattr(e, "status_code", None)
+            if status in (400, 404) and not self.first_try:
+                self.key_manager.cd_key(self.api_key, 30)
+                self.api_key = self.key_manager.get_key()
+            if status in (402, 429):
+                raise RateLimitError()
 
         input_tokens = response.usage.prompt_tokens
         output_tokens = response.usage.completion_tokens
@@ -103,10 +137,11 @@ class HttpLLMClient:
             # Handle XML-style tools, e.g. <tool_name>run_tests</tool_name>
             xml_name = re.search(r"<tool_name>(.*?)</tool_name>", block_content) or re.search(r"<name>(.*?)</name>", block_content)
             if xml_name:
+                data = json.loads(xml_name)
                 parsed_calls.append(ToolCall(
                     id=f"call_{uuid.uuid4().hex[:8]}",
                     name=xml_name.group(1).strip(),
-                    arguments={}
+                    arguments=data.get("arguments", {})
                 ))
                 continue
 
@@ -137,7 +172,7 @@ class HttpLLMClient:
                 ))
             elif block_content:
                 error_msg = f"ToolCall ('{block_content[:100]}') was NOT a valid JSON or tool format"
-                print(f"Debug: invalid JSON. ERROR: '{error_msg}'")
+                logger.debug(f"invalid JSON. ERROR: '{error_msg}'")
                 raise ToolCallError(error_msg, raw_text=raw_text)
 
         return AgentTurn(

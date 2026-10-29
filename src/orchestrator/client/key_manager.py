@@ -10,6 +10,10 @@ class KeyManager():
         def __init__(self, *args: object) -> None:
             super().__init__(*args)
 
+    class AllKeysExhaustedError(Exception):
+        def __init__(self, *args: object) -> None:
+            super().__init__(*args)
+
     def __init__(self, provider: str) -> None:
         self.provider = provider
 
@@ -25,9 +29,11 @@ class KeyManager():
         heapq.heapify(api_queue)
         self.api_queue = api_queue
 
-    def get_key(self) -> str | None:
-        if not self.api_queue or self.api_queue[0][0] > time.time():
-            return None
+    def get_key(self) -> str:
+        if not self.api_queue:
+            raise self.NoAPIKeysProvided
+        if self.api_queue[0][0] > time.time():
+            raise self.AllKeysExhaustedError(f"AllKeysExhaustedError: No valid API keys could be found. Make sure to use the right formatting in the env file !")
         return self.api_queue[0][1]
 
     def cd_key(self, key: str, retry_after: float) -> None:

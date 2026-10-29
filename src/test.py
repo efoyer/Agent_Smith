@@ -12,6 +12,6 @@ if __name__ == "__main__":
 
     try:
         Final_Answer = orch.run(model, user_prompt, TOOLS_SCHEMA, AVAILABLE_TOOLS, URL,
-                                mcp_command=f"{sys.executable} mcp_tools_mbpp.py", iter=20)
+                                mcp_command=f"{sys.executable} mcp_tools_mbpp.py", max_iter=20)
     except Exception as e:
         print(e)

@@ -4,7 +4,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from orchestrator.model import SandboxConfig
+from model import SandboxConfig
 from sandbox.executor import run_in_sandbox
 
 
@@ -123,18 +123,18 @@ def run_all_tests():
             subprocess.run(["git", "commit", "-m", "Initial commit"], cwd=temp_dir, capture_output=True)
 
             code_mcp = """
-print("--- READ INITIAL ---")
-print(read_file(filepath='test_mcp.txt'))
+                print("--- READ INITIAL ---")
+                print(read_file(filepath='test_mcp.txt'))
 
-print("\\n--- EDIT ---")
-print(edit_file(filepath='test_mcp.txt', old_str='Hello', new_str='Bonjour'))
+                print("\\n--- EDIT ---")
+                print(edit_file(filepath='test_mcp.txt', old_str='Hello', new_str='Bonjour'))
 
-print("\\n--- READ AFTER EDIT ---")
-print(read_file(filepath='test_mcp.txt'))
+                print("\\n--- READ AFTER EDIT ---")
+                print(read_file(filepath='test_mcp.txt'))
 
-print("\\n--- SEARCH ---")
-print(search_code(pattern='return 42'))
-"""
+                print("\\n--- SEARCH ---")
+                print(search_code(pattern='return 42'))
+                """
             mcp_cmd = f"{sys.executable} mcp/mcp_tools_swebench.py"
             res_mcp = run_in_sandbox(code_mcp, config, mcp_command=mcp_cmd)
 
