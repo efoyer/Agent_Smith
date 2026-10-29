@@ -4,6 +4,7 @@ import os
 import resource
 import signal
 import sys
+import json
 import traceback
 from contextlib import redirect_stderr, redirect_stdout
 
@@ -24,6 +25,16 @@ def _limit_memory(config: SandboxConfig):
     """Définit la limite maximale de mémoire virtuelle (RAM) allouée au processus."""
     max_memory = config.max_memory_mb * 1024 * 1024
     resource.setrlimit(resource.RLIMIT_AS, (max_memory, max_memory))
+
+
+def _send_json(conn, data):
+    payload = json.dumps(data).encode("utf-8")
+    conn.send_bytes(payload)
+
+
+def _recv_json(conn):
+    payload = conn.recv_bytes()
+    return json.loads(payload.decode("utf-8"))
 
 
 def _trunc_output(text: str, max_chars: int = MAX_OUTPUT_CHARS):
@@ -68,8 +79,16 @@ def _timeout_handler(signum, frame):
     raise TimeoutError("Execution timed out.")
 
 
+def _clean_environment():
+    allowed_vars = {"PATH", "PYTHONPATH", "LANG", "LC_ALL", "HOME", "TMPDIR", "TEMP", "TMP"}
+    for key in list(os.environ.keys()):
+        if key not in allowed_vars:
+            del os.environ[key]
+
+
 def _sandbox_worker(config: SandboxConfig, conn, mcp_command: str | None = None):
     """Processus de travail persistant de la Sandbox (REPL)."""
+    _clean_environment()
     try:
         os.setsid()
     except Exception:
@@ -104,12 +123,11 @@ def _sandbox_worker(config: SandboxConfig, conn, mcp_command: str | None = None)
         if client is not None:
             exec_globals.update({k: SafeCallable(v) for k, v in client.tools.items()})
 
-        conn.send("READY")
+        _send_json(conn, "READY")
 
-        # 4. Boucle persistance REPL
         while True:
             try:
-                code = conn.recv()
+                code = _recv_json(conn)
                 if code == "STOP":
                     break
 
@@ -135,35 +153,35 @@ def _sandbox_worker(config: SandboxConfig, conn, mcp_command: str | None = None)
                         exec(code, exec_globals)
                         signal.alarm(0)
                         out = _trunc_output(exit_buffer.getvalue())
-                        conn.send({"success": True, "output": out})
+                        _send_json(conn, {"success": True, "output": out})
 
                     except TimeoutError as e:
                         signal.alarm(0)
                         out = _trunc_output(exit_buffer.getvalue())
-                        conn.send({"success": False, "error": _trunc_error(str(e)), "output": out})
+                        _send_json(conn, {"success": False, "error": _trunc_error(str(e)), "output": out})
 
                     except FinalAnswerException as fae:
                         signal.alarm(0)
                         out = _trunc_output(exit_buffer.getvalue())
-                        conn.send({"success": True, "output": out, "final_answer": fae.value})
+                        _send_json(conn, {"success": True, "output": out, "final_answer": fae.value})
 
                     except KeyboardInterrupt:
                         signal.alarm(0)
                         out = _trunc_output(exit_buffer.getvalue())
                         err = _trunc_error(error_buffer.getvalue() + "\nExecution interrupted by user.")
-                        conn.send({"success": False, "error": err, "output": out, "status": "keyboard_interrupt"})
+                        _send_json(conn, {"success": False, "error": err, "output": out, "status": "keyboard_interrupt"})
 
                     except SystemExit:
                         signal.alarm(0)
                         out = _trunc_output(exit_buffer.getvalue())
                         err = _trunc_error(error_buffer.getvalue() + "\nExecution terminated via sys.exit().")
-                        conn.send({"success": False, "error": err, "output": out, "status": "system_exit"})
+                        _send_json(conn, {"success": False, "error": err, "output": out, "status": "system_exit"})
 
                     except Exception:
                         signal.alarm(0)
                         out = _trunc_output(exit_buffer.getvalue())
                         err = _trunc_error(error_buffer.getvalue() + "\n" + traceback.format_exc())
-                        conn.send({"success": False, "error": err, "output": out})
+                        _send_json(conn, {"success": False, "error": err, "output": out})
 
             except EOFError:
                 break
@@ -176,10 +194,13 @@ def _sandbox_worker(config: SandboxConfig, conn, mcp_command: str | None = None)
 class SandboxSession:
     def __init__(self, config: SandboxConfig, mcp_command: str | None = None):
         self.config = config
-        self.parent_conn, self.child_conn = multiprocessing.Pipe(duplex=True)
-        self.process = multiprocessing.Process(
+
+        ctx = multiprocessing.get_context("spawn")
+        self.parent_conn, self.child_conn = ctx.Pipe(duplex=True)
+        self.process = ctx.Process(
             target=_sandbox_worker, args=(config, self.child_conn, mcp_command)
         )
+
         self.process.start()
 
         if not self.parent_conn.poll(35.0):
@@ -200,12 +221,12 @@ class SandboxSession:
         if not test_syntax["success"]:
             return test_syntax
 
-        self.parent_conn.send(code)
+        _send_json(self.parent_conn, code)
         wall_clock_timeout = float(self.config.max_execution_time_seconds) + 5.0
 
         if self.parent_conn.poll(wall_clock_timeout):
             try:
-                res = self.parent_conn.recv()
+                res = _recv_json(self.parent_conn)
             except EOFError:
                 return {
                     "success": False,
@@ -227,7 +248,7 @@ class SandboxSession:
 
     def close(self):
         try:
-            self.parent_conn.send("STOP")
+            _send_json(self.parent_conn, "STOP")
         except Exception:
             pass
 
