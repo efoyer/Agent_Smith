@@ -33,6 +33,7 @@ _native_open = builtins.open
 _native_socket = socket.socket
 _native_getaddrinfo = socket.getaddrinfo
 
+FRAME_PREFIXES = ("f_", "gi_", "tb_", "cr_", "ag_")
 
 WHITELIST = {
     # Types de base
@@ -45,7 +46,6 @@ WHITELIST = {
     "frozenset",
     "int",
     "list",
-    "object",
     "range",
     "set",
     "slice",
@@ -80,14 +80,12 @@ WHITELIST = {
     "ord",
     "pow",
     "print",
-    "property",
     "repr",
     "reversed",
     "round",
     "setattr",
     "sorted",
     "sum",
-    "super",
     "zip",
     # Moteur interne Python et constantes
     "__build_class__",
@@ -169,13 +167,18 @@ class SecurityVisitor(ast.NodeVisitor):
         Raises:
             SecurityError: If the accessed attribute is present in `BLACKLIST`.
         """
-        if node.attr in BLACKLIST:
-            raise SecurityError(f"{node.attr} is not allowed. List of forbidden attributes: {', '.join(BLACKLIST)}")
+        attr_name = node.attr
+        if attr_name.startswith("_") or attr_name.startswith(FRAME_PREFIXES):
+            raise SecurityError(f"Access to forbidden attribute '{attr_name}' is blocked.")
         self.generic_visit(node)
 
     def visit_Constant(self, node):
-        if isinstance(node.value, str) and node.value in BLACKLIST:
-            raise SecurityError(f"Access to attribute '{node.value}' is forbidden.")
+        if isinstance(node.value, str):
+            val = str.__str__(node.value)
+            if val.startswith("_") or val.startswith(FRAME_PREFIXES):
+                raise SecurityError(f"Access to forbidden attribute '{val}' is blocked.")
+            if "{" in val and "}" in val and ("." in val or "_" in val):
+                raise SecurityError(f"Format string pattern in '{val}' is blocked.")
         self.generic_visit(node)
 
 def is_import_allowed(fullname: str, authorized_imports: list[str]):
