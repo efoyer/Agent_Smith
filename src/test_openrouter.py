@@ -14,7 +14,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 if __name__ == "__main__":
-    model = "meta-llama/llama-3.2-3b-instruct"
+    model = "google/gemma-3-4b-it"
     user_prompt = "Create a simple python function to find n prime numbers"
     URL = "https://openrouter.ai/api/v1/"
 

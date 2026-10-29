@@ -35,7 +35,7 @@ class KeyManager():
         if not self.api_queue:
             raise self.NoAPIKeysProvided
         if self.api_queue[0][0] > time.time():
-            raise self.AllKeysExhaustedError(f"AllKeysExhaustedError: No valid API keys could be found. Make sure to use the right formatting in the env file !")
+            raise self.AllKeysExhaustedError(f"AllKeysExhaustedError: All API keys have exceeded their rate limits. Please try again later.")
         return self.api_queue[0][1]
 
     def cd_key(self, key: str, retry_after: float) -> None:

@@ -7,7 +7,7 @@ import logging
 
 # Configure la sortie console (stdout/stderr) et le niveau minimal
 logging.basicConfig(
-    level=logging.ERROR,
+    level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 

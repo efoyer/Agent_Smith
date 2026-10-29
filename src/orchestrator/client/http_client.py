@@ -41,17 +41,6 @@ class ServerUnreachableError(Exception):
         super().__init__(message)
         self.raw_text = raw_text
 
-class HttpFilterHandler(logging.Handler):
-    def __init__(self, target_phrase: str):
-        super().__init__()
-        self.retries = 0
-
-    def emit(self, record: logging.LogRecord):
-        if record.levelno == logging.INFO:
-            message = record.getMessage()
-            if phrase_cible in message:
-                self.retries += 1
-
 class HttpLLMClient:
 
     def __init__(self, base_url: str, key_manager: KeyManager, model: str):
@@ -61,6 +50,7 @@ class HttpLLMClient:
         self.model = model
         self.supports_native_tools = True
         self.first_try = True
+        self.buffer_time = 20
 
     def generate(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
         """Tries native tool calling, falling back to XML/JSON prompt injection if unsupported."""
@@ -75,8 +65,15 @@ class HttpLLMClient:
                         self.supports_native_tools = False
                         continue
                     while status in (402, 429):
-                        time.sleep(5)
-                        logger.info("Rate")
+                        if self.first_try:
+                            logger.info(f"Too Many Request. Buffering for {self.buffer_time}s")
+                            time.sleep(self.buffer_time + 1)
+                        old_key = self.api_key
+                        self.api_key = self.key_manager.get_key()
+                        if old_key == self.api_key:
+                            self.first_try = False
+                        else:
+                            self.first_try = True
                         try:
                             return self._call_native_tools(messages, tools_schema)
                         except APIError as e:
@@ -91,8 +88,16 @@ class HttpLLMClient:
                 except APIError as e:
                     status = getattr(e, "status_code", None)
                     while status in (402, 429):
+                        if self.first_try:
+                            logger.info(f"Too Many Request. Buffering for {self.buffer_time}s")
+                            time.sleep(self.buffer_time + 1)
+                        old_key = self.api_key
+                        self.api_key = self.key_manager.get_key()
+                        if old_key == self.api_key:
+                            self.first_try = False
+                        else:
+                            self.first_try = True
                         try:
-                            time.sleep(1)
                             return self._call_prompt_fallback(messages, tools_schema)
                         except KeyManager.AllKeysExhaustedError as e:
                             raise e
@@ -102,13 +107,6 @@ class HttpLLMClient:
 
     def _call_native_tools(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
         """Mode A: Standard API Tools."""
-
-        httpx_logger = logging.getLogger("httpx")
-        httpx_logger.setLevel(logging.INFO)
-
-        spy_handler = HttpFilterHandler("Retrying request in")
-        httpx_logger.addHandler(spy_handler)
-
         try:
             response = self.client.chat.completions.create(
                 model=self.model,
@@ -118,11 +116,9 @@ class HttpLLMClient:
         except APIError as e:
             status = getattr(e, "status_code", None)
             if status in (400, 404, 402, 429) and not self.first_try:
-                self.key_manager.cd_key(self.api_key, 30)
-                self.api_key = self.key_manager.get_key()
+                self.key_manager.cd_key(self.api_key, self.buffer_time)
                 raise e
             else:
-                self.first_try = False
                 raise
 
         input_tokens = response.usage.prompt_tokens
@@ -140,18 +136,11 @@ class HttpLLMClient:
         return AgentTurn(input_tokens=input_tokens,
                          output_tokens=output_tokens,
                          text=msg.content,
-                         tool_calls=parsed_calls,
-                         retries=spy_handler.retries)
+                         tool_calls=parsed_calls)
 
     def _call_prompt_fallback(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
         """Mode B: Compatible with 100% of models (injects tools as plain text into the prompt)."""
         fallback_messages = self._convert_messages_for_fallback(messages, tools_schema)
-
-        httpx_logger = logging.getLogger("httpx")
-        httpx_logger.setLevel(logging.INFO)
-
-        spy_handler = HttpFilterHandler("Retrying request in")
-        httpx_logger.addHandler(spy_handler)
 
         try:
             response = self.client.chat.completions.create(
@@ -161,8 +150,7 @@ class HttpLLMClient:
         except APIError as e:
             status = getattr(e, "status_code", None)
             if status in (400, 404, 402, 429):
-                self.key_manager.cd_key(self.api_key, 30)
-                self.api_key = self.key_manager.get_key()
+                self.key_manager.cd_key(self.api_key, self.buffer_time)
             raise e
 
         input_tokens = response.usage.prompt_tokens
@@ -227,8 +215,7 @@ class HttpLLMClient:
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             text=clean_text if not parsed_calls else None,
-            tool_calls=parsed_calls,
-            retries=spy_handler.retries
+            tool_calls=parsed_calls
         )
 
     def _convert_messages_for_fallback(self, messages: List[Dict], tools_schema: List[Dict]) -> List[Dict]:
