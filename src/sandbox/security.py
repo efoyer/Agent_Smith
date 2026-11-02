@@ -1,460 +1,345 @@
-from model import SandboxConfig
-from importlib.abc import MetaPathFinder
-from pathlib import Path 
-import builtins
-import socket
+"""Worker Python policy: AST, attribute, import, and file checks.
+
+These checks limit errors and known bypasses. CPython is not a hostile-code
+sandbox; see GUIDE.md for the trust boundary. No global modifications are made
+in the agent process.
+"""
+
 import ast
-import traceback
+import builtins
+import importlib
+import os
+import socket
+import stat
+import string
 import sys
 import types
+from pathlib import Path
 
+from model import SandboxConfig
 
-_native_getattr = builtins.getattr
-_native_setattr = builtins.setattr
-_native_import = builtins.__import__
-_SOCKET_TARGETS = [
-    "socket",
-    "getaddrinfo",
-    "create_connection",
-    "gethostbyname",
-    "gethostbyname_ex",
-    "gethostbyaddr",
-    "create_server",
-    "socketpair",
-    "fromfd",
-]
-_native_socket_attrs = {
-    attr: _native_getattr(socket, attr)
-    for attr in _SOCKET_TARGETS
-    if hasattr(socket, attr)
-}
-
-_native_open = builtins.open
-_native_socket = socket.socket
-_native_getaddrinfo = socket.getaddrinfo
-
+MAX_CODE_CHARS = 128_000
 FRAME_PREFIXES = ("f_", "gi_", "tb_", "cr_", "ag_")
 
-WHITELIST = {
-    # Types de base
-    "bool",
-    "bytearray",
-    "bytes",
-    "complex",
-    "dict",
-    "float",
-    "frozenset",
-    "int",
-    "list",
-    "range",
-    "set",
-    "slice",
-    "str",
-    "tuple",
-    # Fonctions utilitaires et d'introspection sures
-    "abs",
-    "all",
-    "any",
-    "bin",
-    "callable",
-    "chr",
-    "delattr",
-    "divmod",
-    "enumerate",
-    "filter",
-    "format",
-    "getattr",
-    "hasattr",
-    "hash",
-    "hex",
-    "id",
-    "isinstance",
-    "issubclass",
-    "iter",
-    "len",
-    "map",
-    "max",
-    "min",
-    "next",
-    "oct",
-    "ord",
-    "pow",
-    "print",
-    "repr",
-    "reversed",
-    "round",
-    "setattr",
-    "sorted",
-    "sum",
-    "zip",
-    # Moteur interne Python et constantes
-    "__build_class__",
-    "__import__",
-    "True",
-    "False",
-    "None",
-    # Exceptions courantes
-    "ArithmeticError",
-    "AssertionError",
-    "AttributeError",
-    "BaseException",
-    "BufferError",
-    "EOFError",
-    "Exception",
-    "FileNotFoundError",
-    "ImportError",
-    "IndexError",
-    "KeyError",
-    "LookupError",
-    "MemoryError",
-    "NameError",
-    "OSError",
-    "OverflowError",
-    "PermissionError",
-    "RecursionError",
-    "RuntimeError",
-    "StopIteration",
-    "SyntaxError",
-    "TypeError",
-    "UnboundLocalError",
-    "ValueError",
-    "ZeroDivisionError",
+UNSAFE_MODULES = {
+    "builtins", "ctypes", "importlib", "inspect", "marshal", "multiprocessing",
+    "os", "pickle", "posix", "resource", "runpy", "signal", "subprocess",
+    "threading", "timeit", "types", "gc", "_thread", "_socket",
 }
+WHITELIST = set("""
+abs all any ascii bin bool bytearray bytes callable chr complex dict divmod
+ enumerate filter float format frozenset hash hex id int isinstance issubclass
+iter len list map max min next oct ord pow print range repr reversed round set
+slice sorted str sum tuple zip __build_class__
+ArithmeticError AssertionError AttributeError BaseException BufferError EOFError
+Exception FileNotFoundError ImportError IndexError KeyError KeyboardInterrupt
+LookupError MemoryError NameError NotImplementedError OSError OverflowError
+PermissionError RecursionError RuntimeError StopIteration SyntaxError SystemExit
+TimeoutError TypeError UnboundLocalError ValueError ZeroDivisionError
+""".split())
 
-BLACKLIST = {
-    "__subclasses__",
-    "__globals__",
-    "__code__",
-    "__builtins__",
-    "__base__",
-    "__bases__",
-    "__class__",
-    "__mro__",
-    "__closure__",
-    "__func__",
-    "__self__"
-}
+
+class SecurityError(Exception):
+    """The requested code exceeds the sandbox policy."""
+
+
+def validate_config(config: SandboxConfig | dict) -> SandboxConfig:
+    """Validate configuration at the sandbox boundary without changing its model.
+
+    Revalidating instances also protects against model_copy(update=...) and later
+    assignments, which are not validated by the provided model.
+    """
+    data = config.model_dump() if isinstance(config, SandboxConfig) else config
+    if not isinstance(data, dict):
+        raise ValueError("Sandbox configuration must be a JSON object or SandboxConfig.")
+    unknown = data.keys() - SandboxConfig.model_fields.keys()
+    if unknown:
+        raise ValueError(f"Unknown sandbox configuration fields: {', '.join(map(str, unknown))}")
+    validated = SandboxConfig.model_validate(data, strict=True)
+    for name in ("max_execution_time_seconds", "max_memory_mb"):
+        if getattr(validated, name) <= 0:
+            raise ValueError(f"{name} must be a strictly positive integer.")
+    return validated
+
+
+def check_attribute(name):
+    # On force le str pour eviter une sous-classe qui falsifie startswith/eq
+    if type(name) is not str:
+        raise SecurityError("Attribute names must be plain strings.")
+    if name.startswith("_") or name.startswith(FRAME_PREFIXES):
+        raise SecurityError(f"Access to forbidden attribute '{name}' is blocked.")
+    # str.format utilise son propre getattr et echappe au wrapper cidessous
+    if name in {"format", "format_map"}:
+        raise SecurityError("Use f-strings instead of str.format/format_map.")
+
+
+class SecurityVisitor(ast.NodeVisitor):
+    """Reject introspection, including directly accessible special names."""
+
+    def visit_Attribute(self, node):
+        check_attribute(node.attr)
+        self.generic_visit(node)
+
+    def visit_Name(self, node):
+        if node.id.startswith("_") and node.id != "__name__":
+            raise SecurityError(f"Name '{node.id}' is forbidden.")
+
+
+def check_code_safety(code: str) -> dict:
+    if not isinstance(code, str) or len(code) > MAX_CODE_CHARS:
+        return {"success": False, "output": "", "error": "Code must be a string of at most 128000 characters."}
+    try:
+        SecurityVisitor().visit(ast.parse(code, filename="<sandbox>"))
+    except (SyntaxError, ValueError, RecursionError, SecurityError) as e:
+        return {"success": False, "output": "", "error": f"{type(e).__name__}: {e}"}
+    return {"success": True, "output": "", "error": None}
+
+
+def is_import_allowed(fullname: str, authorized_imports: list[str]) -> bool:
+    return any(
+        fullname == rule or
+        (rule.endswith(".*") and (fullname == rule[:-2] or fullname.startswith(rule[:-1])))
+        for rule in authorized_imports
+    )
 
 
 class SafeCallable:
-    __slots__ = ["_func"]
+    """Hide runtime references captured by Python wrappers."""
+
+    __slots__ = ("_func",)
+
     def __init__(self, func):
         object.__setattr__(self, "_func", func)
 
     def __getattribute__(self, name):
-        if name == "__call__":
-            return object.__getattribute__(self, name)
-        raise SecurityError(f"Access to internal attribute '{name}' on SafeCallable is strictly forbidden.")
+        raise SecurityError(f"Access to wrapper attribute '{name}' is forbidden.")
 
-    def __call__(self, *args, **kwds):
-        func = object.__getattribute__(self, "_func")
-        return func(*args, **kwds)
+    def __call__(self, *args, **kwargs):
+        return object.__getattribute__(self, "_func")(*args, **kwargs)
 
 
-class SecurityError(Exception):
-    pass
+def _safe_getattr(obj, name, *default):
+    check_attribute(name)
+    return getattr(obj, name, *default)
 
 
-class SecurityVisitor(ast.NodeVisitor):
-    """AST Node Visitor that inspects code structure for dangerous attribute access."""
-    def visit_Attribute(self, node):
-        """Visits attribute access nodes and blocks access to blacklisted dunder attributes.
+def _safe_setattr(obj, name, value):
+    check_attribute(name)
+    return setattr(obj, name, value)
 
-        Args:
-            node (ast.Attribute): The AST node representing an attribute access
-                (e.g., `obj.__class__`).
 
-        Raises:
-            SecurityError: If the accessed attribute is present in `BLACKLIST`.
+def _safe_delattr(obj, name):
+    check_attribute(name)
+    return delattr(obj, name)
+
+
+def _safe_hasattr(obj, name):
+    check_attribute(name)
+    return hasattr(obj, name)
+
+
+class SafeFormatter(string.Formatter):
+    """Apply the same validation to the formatting engine provided by string.Formatter."""
+
+    def get_field(self, field_name, args, kwargs):
+        import _string
+        _, rest = _string.formatter_field_name_split(field_name)
+        for is_attr, key in rest:
+            if is_attr:
+                check_attribute(key)
+        return super().get_field(field_name, args, kwargs)
+
+
+def _trusted_import(name, policy):
+    """Loading an authorized library remains a trusted operation."""
+    was_active = policy.active
+    policy.active = False
+    try:
+        return importlib.import_module(name)
+    finally:
+        policy.active = was_active
+
+# La class est une protection qui joue le role d'un filtre qu'on ajoute a chaque module importe
+# Permet de controler les attributs accessibles et de bloquer les modules interdits
+class ModuleView:
+    """Hide private attributes and nested unauthorized modules."""
+
+    __slots__ = ("_module", "_config", "_policy")
+
+    def __init__(self, module, config, policy):
+        object.__setattr__(self, "_module", module)
+        object.__setattr__(self, "_config", config)
+        object.__setattr__(self, "_policy", policy)
+
+    def __getattribute__(self, name):
+        check_attribute(name)
+        module = object.__getattribute__(self, "_module")
+        config = object.__getattribute__(self, "_config")
+        policy = object.__getattribute__(self, "_policy")
+        if module.__name__ == "sys" and name not in {
+            "version", "version_info", "maxsize", "platform", "exit",
+            "getsizeof", "float_info", "int_info", "byteorder",
+        }:
+            raise SecurityError(f"sys.{name} is forbidden.")
+        # update_wrapper peut copier __globals__ vers un objet controle par
+        # l'appelant en utilisant le getattr natif de functools.
+        if module.__name__ == "functools" and name in {"update_wrapper", "wraps"}:
+            raise SecurityError(f"functools.{name} exposes unrestricted introspection.")
+        if module.__name__ == "operator" and name in {"attrgetter", "methodcaller"}:
+            original = getattr(module, name)
+
+            def checked(*items, **kwargs):
+                for item in (items if name == "attrgetter" else items[:1]):
+                    if type(item) is not str:
+                        raise SecurityError("Attribute paths must be plain strings.")
+                    for part in item.split("."):
+                        check_attribute(part)
+                return original(*items, **kwargs)
+
+            return SafeCallable(checked)
+        if module.__name__ == "string" and name == "Formatter":
+            return SafeFormatter
+        try:
+            value = getattr(module, name)
+        except AttributeError:
+            fullname = module.__name__ + "." + name
+            if not _module_allowed(fullname, config):
+                raise
+            value = _trusted_import(fullname, policy)
+        if isinstance(value, types.ModuleType):
+            if not _module_allowed(value.__name__, config):
+                raise ImportError(f"Importing '{value.__name__}' is prohibited.")
+            return ModuleView(value, config, policy)
+        if not _module_allowed(module.__name__, config):
+            raise ImportError(f"Importing '{module.__name__}' is prohibited.")
+        return value
+
+    def __setattr__(self, name, value):
+        raise SecurityError("Imported module views are read-only.")
+
+
+def _module_allowed(name, config):
+    root = name.split(".")[0]
+    return root not in UNSAFE_MODULES and not root.startswith("_") and is_import_allowed(name, config.authorized_imports)
+
+
+def prepare_imports(config):
+    """Load trusted modules before closing off worker access.
+
+        The developer chooses the allowlist, never the LLM code. A module's internal
+        dependencies are loaded normally.
         """
-        attr_name = node.attr
-        if attr_name.startswith("_") or attr_name.startswith(FRAME_PREFIXES):
-            raise SecurityError(f"Access to forbidden attribute '{attr_name}' is blocked.")
-        self.generic_visit(node)
-
-    def visit_Constant(self, node):
-        if isinstance(node.value, str):
-            val = str.__str__(node.value)
-            if val.startswith("_") or val.startswith(FRAME_PREFIXES):
-                raise SecurityError(f"Access to forbidden attribute '{val}' is blocked.")
-            if "{" in val and "}" in val and ("." in val or "_" in val):
-                raise SecurityError(f"Format string pattern in '{val}' is blocked.")
-        self.generic_visit(node)
-
-def is_import_allowed(fullname: str, authorized_imports: list[str]):
-    if fullname in authorized_imports:
-        return True
-    for auth in authorized_imports:
-        if auth.endswith(".*"):
-            parent = auth[:-2]
-            if fullname == parent or fullname.startswith(parent + "."):
-                return True
-    return False
+    for rule in config.authorized_imports:
+        name = rule.removesuffix(".*")
+        if _module_allowed(name, config):
+            importlib.import_module(name)
+    # Sous-module courant de collections, necessaire meme avec un import strict.
+    importlib.import_module("collections.abc")
 
 
-class ValidImport(MetaPathFinder):
-    """Meta path finder that intercepts module imports to enforce an import allowlist."""
-    def __init__(self, config: SandboxConfig):
-        """Initializes the import finder with the provided sandbox configuration.
-
-        Args:
-            config (SandboxConfig): Sandbox configuration containing `authorized_imports`.
-        """
-        self.config = config
-
-    def find_spec(self, fullname, path, target=None):
-        """Checks whether a module import request is allowed by the sandbox policy.
-
-        Args:
-            fullname (str): Fully qualified name of the module being imported.
-            path (Any, optional): Path entries for module search. Defaults to None.
-            target (Any, optional): Target module object. Defaults to None.
-
-        Returns:
-            ModuleSpec | None: Returns `None` to pass import resolution to default finders
-            if authorized.
-
-        Raises:
-            ImportError: If the requested module is not present in `authorized_imports`.
-        """
-        if not is_import_allowed(fullname, self.config.authorized_imports):
-            raise ImportError(
-                f"Importing the '{fullname}' module is prohibited by the sandbox security policy. "
-                f"Authorized module: {', '.join(self.config.authorized_imports)}"
-            )
-        return None
+def get_safe_import(config, policy):
+    def safe_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if level or not _module_allowed(name, config):
+            raise ImportError(f"Importing '{name}' is prohibited by the sandbox policy.")
+        for item in fromlist or ():
+            check_attribute(item)
+            if item == "*":
+                raise ImportError("Star imports are forbidden; import explicit names.")
+            full = name + "." + item
+            if full in sys.modules and not _module_allowed(full, config):
+                raise ImportError(f"Importing '{full}' is prohibited.")
+        _trusted_import(name, policy)
+        module = sys.modules[name if fromlist else name.split(".")[0]]
+        return ModuleView(module, config, policy)
+    return SafeCallable(safe_import)
 
 
-def _validate_path(filepath, config: SandboxConfig):
-    """Validates that a file path falls within allowed sandbox directories.
+class FilePolicy:
+    """Fix roots at startup; open() does not follow symlinks while opening files."""
 
-    Args:
-        filepath (str | Path): Path to validate.
-        config (SandboxConfig): Sandbox configuration containing `allowed_directories`.
+    def __init__(self, config):
+        self.roots = tuple(Path(d).resolve() for d in config.allowed_directories)
+        self.opening = False
+        self.active = False
+        self.entry_code = None
 
-    Returns:
-        Path: Resolved absolute path if valid.
+    def validate(self, path):
+        if not isinstance(path, (str, bytes, os.PathLike)):
+            raise PermissionError("File descriptors are forbidden.")
+        resolved = Path(os.fsdecode(path)).resolve()
+        if not any(resolved.is_relative_to(root) for root in self.roots):
+            raise PermissionError(f"Access denied for path '{resolved}'.")
+        return resolved
 
-    Raises:
-        PermissionError: If the resolved path is outside all allowed directories.
-    """
-    if isinstance(filepath, Path):
-        abs_path = filepath.resolve()
-    else:
-        abs_path = Path(filepath).resolve()
-    for d in config.allowed_directories:
-        if abs_path.is_relative_to(Path(d).resolve()):
-            return abs_path
-    allowed_str = ", ".join(config.allowed_directories)
-    raise PermissionError(f"Access denied for path '{abs_path}'. "
-                          f"It is outside the allowed sandbox directories: [{allowed_str}].")
+    def open(self, file, mode="r", buffering=-1, encoding=None, errors=None,
+             newline=None, closefd=True, opener=None):
+        if opener is not None or closefd is not True:
+            raise PermissionError("Custom openers and closefd=False are forbidden.")
+        path = self.validate(file)
+        # Le controle puis builtins.open(path) laisserait une course aux symlinks.
+        # Chaque composant est ouvert relativement au fd du parent, sans symlink.
+        def nofollow_opener(_path, flags):
+            directory_fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                for part in path.parts[1:-1]:
+                    next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                                      dir_fd=directory_fd)
+                    os.close(directory_fd)
+                    directory_fd = next_fd
+                fd = os.open(path.name, flags | os.O_NOFOLLOW | os.O_NONBLOCK,
+                             0o600, dir_fd=directory_fd)
+                if not stat.S_ISREG(os.fstat(fd).st_mode):
+                    os.close(fd)
+                    raise PermissionError("Only regular files may be opened.")
+                return fd
+            finally:
+                os.close(directory_fd)
+        self.opening = True
+        try:
+            return builtins.open(path, mode, buffering, encoding, errors, newline,
+                                 opener=nofollow_opener)
+        finally:
+            self.opening = False
 
-def secure_module(config: SandboxConfig):
-    """Négative les modules non autorisés dans sys.modules tout en préservant le runtime Python et l'infrastructure MCP."""
-    protected_core = {
-        # Moteur interne Python et système
-        "sys",
-        "builtins",
-        "_thread",
-        "signal",
-        "_signal",
-        "exceptions",
-        "threading",
-        "time",
-        "io",
-        "typing",
-        "types",
-        "importlib",
-        "errno",
-        "posix",
-        "nt",
-        "_abc",
-        "_stat",
-        "_io",
-        "_locale",
-        "_codecs",
-        "_weakref",
-        "_weakrefset",
-        # Boucle asynchrone et infrastructure MCP
-        "asyncio",
-        "_asyncio",
-        "contextvars",
-        "_contextvars",
-        "concurrent",
-        "queue",
-        "select",
-        "mcp",
-        "anyio",
-        "sniffio",
-        "pydantic",
-        "pydantic_core",
-        "typing_extensions",
-        "json",
-        "shlex",
-        "dataclasses",
-        "socket",
-        "_socket",
-        "_ssl",
-        "jsonschema",
-        "jsonschema_specifications",
-        "referencing",
-        "rpds",
-        "attr",
-        "attrs",
-    }
-
-    for module_name in list(sys.modules.keys()):
-        root_package = module_name.split(".")[0]
-        if root_package in protected_core:
-            continue
-
-        if not is_import_allowed(module_name, config.authorized_imports):
-            sys.modules[module_name] = None
-
-
-def _make_safe_open():
-    native_open = builtins.open
-    def get_safe_open(config: SandboxConfig):
-        """Creates a sandboxed replacement for the built-in `open` function.
-
-        Args:
-            config (SandboxConfig): Sandbox configuration for path validation.
-
-        Returns:
-            Callable[..., Any]: A restricted `open` function that enforces path restrictions.
-        """
-        validate_path = _validate_path
-        def safe_open(
-            file,
-            mode="r",
-            buffering=-1,
-            encoding=None,
-            errors=None,
-            newline=None,
-            closefd=True,
-            opener=None,
-        ):
-            abs_path = validate_path(filepath=file, config=config)
-            return native_open(file=abs_path,
-                               mode=mode,
-                               buffering=buffering,
-                               encoding=encoding,
-                               errors=errors,
-                               newline=newline,
-                               closefd=closefd,
-                               opener=opener)
-        clean_globals = {
-            "__name__": 'open',
-            "__doc__": "Sandboxed open function."
-        }
-        isolated_safe_open = types.FunctionType(
-            safe_open.__code__,
-            clean_globals,
-            name="open",
-            argdefs=safe_open.__defaults__,
-            closure=safe_open.__closure__
-        )
-
-        return isolated_safe_open
-    return get_safe_open
-
-
-get_safe_open = _make_safe_open()
-
-
-def _block_network(*args, **kwargs):
-    """Helper callback that unconditionally raises a `PermissionError` on network calls."""
-    raise PermissionError("Network access is disabled in the sandbox policy.")
+    def audit(self, event, args):
+        """Provide extra protection for io.open/pathlib and indirect APIs."""
+        if not self.active:
+            return
+        if event == "open" and not self.opening:
+            self.validate(args[0])
+        elif event.startswith(("socket.", "subprocess.", "ctypes.", "winreg.")):
+            raise PermissionError("Network and process access is disabled in the sandbox.")
+        elif event in {"compile", "exec"}:
+            if event != "exec" or args[0] is not self.entry_code:
+                raise SecurityError("Dynamic code execution is forbidden.")
+        elif event in {"sys._getframe", "sys._current_frames", "sys.settrace",
+                       "sys.setprofile", "sys.addaudithook", "code.__new__",
+                       "function.__new__"}:
+            raise SecurityError(f"Runtime introspection '{event}' is forbidden.")
+        elif event.startswith("os."):
+            # Les opérations de fichiers nécessaires passent par open().
+            raise PermissionError(f"System operation '{event}' is forbidden.")
 
 
 def disable_network():
-    """Monkey-patches `socket.socket` and `socket.getaddrinfo` to block all outgoing network connections."""
-    for attr in _SOCKET_TARGETS:
-        if hasattr(socket, attr):
-            _native_setattr(socket, attr, _block_network)
+    """Add a layer alongside the audit hook, applied only to the worker."""
+    def blocked(*args, **kwargs):
+        raise PermissionError("Network access is disabled in the sandbox.")
+    for name in ("socket", "socketpair", "fromfd", "getaddrinfo", "gethostbyname",
+                 "gethostbyname_ex", "gethostbyaddr", "create_connection", "create_server"):
+        if hasattr(socket, name):
+            setattr(socket, name, blocked)
 
 
-def restore_network():
-    """Restores original native socket implementations."""
-    for attr, orig_func in _native_socket_attrs.items():
-        _native_setattr(socket, attr, orig_func)
-
-
-def _safe_getattr(object, name, *args):
-    if name in BLACKLIST:
-        raise SecurityError(f"Access to attribute '{name}' is forbidden via getattr.")
-    return _native_getattr(object, name, *args)
-
-
-def _safe_setattr(object, name, *args):
-    if name in BLACKLIST:
-        raise SecurityError(f"Access to attribute '{name}' is forbidden via setattr.")
-    return _native_setattr(object, name, *args)
-
-
-def get_safe_import(config: SandboxConfig):
-    def safe_import(name, globals=None, locals=None, fromlist=(), level=0):
-        if not is_import_allowed(name, config.authorized_imports):
-            allowed_str = ", ".join(config.authorized_imports)
-            raise ImportError(
-                f"Importing the '{name}' module is prohibited by the sandbox security policy. "
-                f"Authorized module: {allowed_str}"
-            )
-        mod = _native_import(name, globals, locals, fromlist, level)
-
-        if name == "operator":
-            orig_attrgetter = mod.attrgetter
-
-            def safe_attrgetter(*items):
-                for item in items:
-                    if any(forbidden in str(item) for forbidden in BLACKLIST):
-                        raise SecurityError(f"Access to attribute '{item}' via operator.attrgetter is forbidden.")
-                return orig_attrgetter(*items)
-            mod.attrgetter = safe_attrgetter
-        return mod
-    return safe_import
-
-
-def get_sandbox_builtins(config: SandboxConfig):
-    """Constructs a restricted `__builtins__` dictionary containing only whitelisted functions.
-
-    Args:
-        config (SandboxConfig): Sandbox configuration used to generate the restricted `open` wrapper.
-
-    Returns:
-        dict[str, Any]: A safe built-in namespace dictionary.
-    """
-    safe_builtins = {}
-    for key in WHITELIST:
-        if key in builtins.__dict__:
-            safe_builtins[key] = builtins.__dict__[key]
-
-    safe_builtins["open"] = get_safe_open(config)
-    safe_builtins["getattr"] = _safe_getattr
-    safe_builtins["setattr"] = _safe_setattr
-    safe_builtins["__import__"] = get_safe_import(config)
-
-    return safe_builtins
-
-
-def check_code_safety(code: str):
-    """Performs static code safety checks using AST parsing and visitor validation.
-
-    Args:
-        code (str): Python source code string to analyze.
-
-    Returns:
-        dict[str, Any]: Dictionary containing execution status (`success`),
-        and error trace or validation output.
-    """
-    try:
-        tree = ast.parse(code)
-        sv = SecurityVisitor()
-        sv.visit(tree)
-
-    except SyntaxError:
-        return ({"success": False, "error": (f"{traceback.format_exc()}")})
-    except SecurityError as e:
-        return ({"success": False, "error": str(e)})
-    else:
-        return ({"success": True, "output": "Valid syntax."})
+def get_sandbox_builtins(config, policy=None):
+    policy = policy or FilePolicy(config)
+    result = {name: getattr(builtins, name) for name in WHITELIST}
+    result.update({
+        "open": SafeCallable(policy.open),
+        "getattr": SafeCallable(_safe_getattr),
+        "setattr": SafeCallable(_safe_setattr),
+        "delattr": SafeCallable(_safe_delattr),
+        "hasattr": SafeCallable(_safe_hasattr),
+        "__import__": get_safe_import(config, policy),
+    })
+    return result
