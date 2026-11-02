@@ -1,6 +1,7 @@
 from orchestrator.client import HttpLLMClient, KeyManager, ToolCallError, RateLimitError
 from model import StepMetrics, SolutionOutput, SandboxConfig
 from sandbox import run_in_sandbox
+from enum import Enum
 import dataclasses
 import logging
 import time
@@ -18,10 +19,59 @@ FORMAT_ERROR_MSG = (
 )
 
 
+class Agent(Enum):
+
+    default = "default"
+    mbpp = "mbpp"
+    swe_bench = "swe_bench"
+    
+
 class Orchestrator:
 
     def __init__(self) -> None:
-        self.system_prompt: str = """You are an autonomous Python software engineering agent.
+        self.default_system_prompt: str = """You are an autonomous Python software engineering agent.
+            Your objective is to solve the given programming problem cleanly and correctly.
+
+            ### WORKFLOW RULES:
+            1. Tool Usage: Always use your available tools to inspect files, execute scripts, and run tests before finalizing.
+            2. Error Handling: If execution fails or an error is raised, inspect the full traceback, diagnose the root cause, and iterate until the code passes.
+            3. Dependencies: Strictly use the standard library and explicitly authorized modules. Do not import external packages unless specified.
+
+            ### OUTPUT FORMAT (CRITICAL):
+            - If it does not already exist, create an 'output' folder where you will create the files.
+            - When you are ready to deliver your final solution, format your response EXACTLY as follows:
+            <final_answer>
+            ```python
+            # Your complete, corrected code here
+
+            ```
+            </final_answer>
+            ABSOLUTELY NO text, greetings, explanations, or conversational filler outside the <final_answer>...</final_answer> tags.
+            Do not add any prefix, suffix, or internal chain-of-thought commentary in your final output.
+            Ensure all code fences (```) and XML closing tags (</final_answer>) are properly closed."""
+
+        self.mbpp_system_prompt: str = """You are an autonomous Python software engineering agent.
+            Your objective is to solve the given programming problem cleanly and correctly.
+
+            ### WORKFLOW RULES:
+            1. Tool Usage: Always use your available tools to inspect files, execute scripts, and run tests before finalizing.
+            2. Error Handling: If execution fails or an error is raised, inspect the full traceback, diagnose the root cause, and iterate until the code passes.
+            3. Dependencies: Strictly use the standard library and explicitly authorized modules. Do not import external packages unless specified.
+
+            ### OUTPUT FORMAT (CRITICAL):
+            - If it does not already exist, create an 'output' folder where you will create the files.
+            - When you are ready to deliver your final solution, format your response EXACTLY as follows:
+            <final_answer>
+            ```python
+            # Your complete, corrected code here
+
+            ```
+            </final_answer>
+            ABSOLUTELY NO text, greetings, explanations, or conversational filler outside the <final_answer>...</final_answer> tags.
+            Do not add any prefix, suffix, or internal chain-of-thought commentary in your final output.
+            Ensure all code fences (```) and XML closing tags (</final_answer>) are properly closed."""
+
+        self.swe_bench_system_prompt: str = """You are an autonomous Python software engineering agent.
             Your objective is to solve the given programming problem cleanly and correctly.
 
             ### WORKFLOW RULES:
@@ -43,31 +93,40 @@ class Orchestrator:
             Ensure all code fences (```) and XML closing tags (</final_answer>) are properly closed."""
 
 
-    def run(self, model_name: str,
+    def run(self,
+            agent: Agent,
+            model_name: str,
             user_prompt: str,
             tools_schema: list,
             available_tools: dict,
             URL: str,
             max_iter: int = 5,
+            config_file_path: str = "config.json"
             ) -> SolutionOutput | None:
+
         start_time = time.perf_counter()
 
-        provider = URL.removeprefix("https://").split(".")[0].upper()
-
-        messages: list[dict[Any, Any]] = [
-            {"role": "system", "content": self.system_prompt},
-            {"role": "user", "content": user_prompt},
-        ]
+        try:
+            with open(config_file_path, "r") as f:
+                provider = json.load(f).get(URL, "")
+        except FileNotFoundError or PermissionError as e:
+            raise e
 
         key_manager = KeyManager(provider)
+
+        system_prompt = getattr(self, f"{agent.value}_system_prompt", self.default_system_prompt)
+
+        messages: list[dict[Any, Any]] = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
 
         metric_logs: list[StepMetrics] = []
         http_cli = HttpLLMClient(URL, key_manager, model_name)
 
+        code = ""
         solved = False
         for i in range(max_iter):
-            if solved:
-                break
             request_start = time.perf_counter_ns()
             try:
                 turn = http_cli.generate(messages, tools_schema)
@@ -101,38 +160,17 @@ class Orchestrator:
             logger.info(f"Response:\n{messages[-1]['content']}\n\n")
 
             if not turn.tool_calls:
-                # No tool calls made; if answer provided or finished, check for final answer
-                if turn.text and FINAL_ANSWER_RE.search(turn.text):
-                    solved = True
-                    match = FINAL_ANSWER_RE.search(turn.text)
-                    code = match.group(1).strip() if match else ""
-                    metric_logs.append(StepMetrics(
-                        step=i,
-                        input_tokens=turn.input_tokens,
-                        output_tokens=turn.output_tokens,
-                        request_time_ms=request_time,
-                        api_url=URL,
-                        model_name=model_name,
-                        llm_output=turn.text if turn.text else "",
-                        sandbox_input="",
-                        sandbox_output="",
-                        retries=turn.retries ##nombre de retry avant de recevoir une reponse ?
-                    ))
-                    break
-                else:
-                    messages.append({
-                        "role": "user",
-                        "content": (
-                            "You did not call any tools. If you need to inspect files, run tests or commands, use:\n"
-                            '<tool_call>{"name": "tool_name", "arguments": {...}}</tool_call>\n'
-                            "When you are ready with the final solution, wrap it in <final_answer>...</final_answer>."
-                        )
-                    })
-                    continue
+                messages.append({
+                    "role": "user",
+                    "content": (
+                        "You did not call any tools. If you need to inspect files, run tests or commands, use:\n"
+                        '<tool_call>{"name": "tool_name", "arguments": {...}}</tool_call>\n'
+                        "When you are ready with the final solution, call final answer with the solution as argument."
+                    )
+                })
+                continue
 
             for tc in turn.tool_calls:
-                if solved:
-                    break
                 func = available_tools.get(tc.name)
 
                 sbconfig = SandboxConfig()
@@ -152,11 +190,12 @@ class Orchestrator:
                     args_kwargs = ", ".join(f"{k}={repr(v)}" for k, v in args.items()) if isinstance(args, dict) else ""
                     code_to_run = f"print({tc.name}({args_kwargs}))"
 
-                # Pick the appropriate MCP server
-                if tc.name == "run_tests" and isinstance(args, dict) and "test_list" in args:
+                if agent == Agent.mbpp:
                     mcp_cmd = f"{sys.executable} mcp_tools_mbpp.py"
-                else:
+                elif agent == Agent.swe_bench:
                     mcp_cmd = f"{sys.executable} mcp_tools_swebench.py"
+                else:
+                    mcp_cmd = ""
 
                 if func:
                     sandbox_res = run_in_sandbox(
@@ -199,10 +238,13 @@ class Orchestrator:
                 retries=turn.retries ##nombre de retry avant de recevoir une reponse ?
             ))
 
-        if not metric_logs:
-            raise(f"No successful LLM calls were made ({i} trie(s) where made)")
+            if solved:
+                break
+
+        if not metric_logs and not solved:
+            raise Exception(f"No successful LLM calls were made")
         if not code:
-            raise(f"Ran out of iterations (max_iter: {max_iter})")
+            raise Exception(f"Ran out of iterations (max_iter: {max_iter})")
 
         total_time = time.perf_counter() - start_time
         last_output = metric_logs[-1].llm_output
@@ -219,7 +261,7 @@ class Orchestrator:
             total_output_tokens=sum(s.output_tokens for s in metric_logs),
             total_time_seconds=total_time,
             steps=metric_logs,
-            system_prompt=self.system_prompt,
+            system_prompt=system_prompt,
             error=None if solved else "No valid <final_answer> produced",
         )
 

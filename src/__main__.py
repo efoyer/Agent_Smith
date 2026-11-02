@@ -1,32 +1,37 @@
-from orchestrator import Orchestrator
+import json
+import sys
+from orchestrator import Orchestrator, Agent
+from AVAILABLE_TOOLS import AVAILABLE_TOOLS
+import logging
+import datetime
 
 def main() -> None:
-    model = "meta-llama/llama-3.2-3b-instruct"
-    user_prompt = "Ecris l'alphabet a l'envers"
-    URL = "https://openrouter.ai/api/v1/chat/completions"
 
-    TOOLS_SCHEMA = [
-        # {
-        #     "type": "function",
-        #     "function": {
-        #         "name": "final_answer",
-        #         "description": "Stops the generation loops",
-        #         "parameters": {
-        #             "type": "object",
-        #             "required": ["code"],
-        #             "description": "The code that answer the user prompt"
-        #         }
-        #     }
-        # }
+    logging.basicConfig(
+    level=logging.ERROR,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    handlers=[
+        logging.FileHandler(f"agent_session_{datetime.datetime.now()}.log", mode="a"),  # 'a' pour append, 'w' pour écraser
+        logging.StreamHandler(sys.stdout)                  # Pour afficher dans le terminal
     ]
+)
 
-    AVAILABLE_TOOLS = {
-        # "read_file": some_function,  # TODO: add tool implementations
-    }
+    model = "mistralai/mistral-nemo"
+    #openrouter models: nvidia/nemotron-3.5-super-vl:free, mistralai/mistral-nemo
+    #google models: gemma-4-26b-a4b-it
+
+    user_prompt = "This is a debugging session. Create a webpage in the testbed directory."
+
+    # URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+
+    URL = "https://openrouter.ai/api/v1" 
+
+    with open("tools_definition.json", "r") as f: 
+        TOOLS_SCHEMA = json.load(f)
 
     orch = Orchestrator()
 
-    print(orch.run(model, user_prompt, TOOLS_SCHEMA, AVAILABLE_TOOLS, URL))
+    print(orch.run(Agent.swe_bench, model, user_prompt, TOOLS_SCHEMA, AVAILABLE_TOOLS, URL, max_iter=10))
 
 if __name__ == "__main__":
     main()

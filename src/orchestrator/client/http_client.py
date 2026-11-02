@@ -52,13 +52,14 @@ class HttpLLMClient:
                 return self._call_native_tools(messages, tools_schema)
             except APIError as e:
                 status = getattr(e, "status_code", None)
-                if status in (400, 404):
+                if status in (400, 404) and self.first_try:
                     logger.error(f"Current model '{self.model}' does not support native tool_calls ({status}). Falling back to tool injection!")
                     self.supports_native_tools = False
-                elif status in (409, 429):
+                    self.first_try = False
+                elif status in (402, 429):
                     raise RateLimitError()
                 else:
-                    raise
+                    raise e
 
         return self._call_prompt_fallback(messages, tools_schema)
 
@@ -76,12 +77,15 @@ class HttpLLMClient:
                 self.first_try = False
                 self.key_manager.cd_key(self.api_key, 30)
                 self.api_key = self.key_manager.get_key()
-            if status in (400, 404):
-                raise e   
-            if status in (402, 429):
+                return self._call_native_tools(messages, tools_schema)
+            elif status in (402, 429):
                 raise RateLimitError()
+            elif status == 401:
+                self.key_manager.cd_key(self.api_key, -1)
+                self.api_key = self.key_manager.get_key()
+                return self._call_native_tools(messages, tools_schema)
             else:
-                raise
+                raise e
 
         input_tokens = response.usage.prompt_tokens
         output_tokens = response.usage.completion_tokens
@@ -114,8 +118,15 @@ class HttpLLMClient:
             if status in (400, 404) and not self.first_try:
                 self.key_manager.cd_key(self.api_key, 30)
                 self.api_key = self.key_manager.get_key()
-            if status in (402, 429):
+                return self._call_prompt_fallback(messages, tools_schema)
+            elif status in (402, 429):
                 raise RateLimitError()
+            elif status == 401:
+                self.key_manager.cd_key(self.api_key, -1)
+                self.api_key = self.key_manager.get_key()
+                return self._call_prompt_fallback(messages, tools_schema)
+            else:
+                raise e
 
         input_tokens = response.usage.prompt_tokens
         output_tokens = response.usage.completion_tokens
