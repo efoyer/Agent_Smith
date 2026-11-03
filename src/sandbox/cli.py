@@ -1,4 +1,4 @@
-"""CLI du sujet : REPL persistant, stdio ou streamable HTTP."""
+"""Project CLI with a persistent REPL, stdio, or streamable HTTP."""
 
 import argparse
 import codeop
