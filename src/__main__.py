@@ -17,11 +17,11 @@ def main() -> None:
         ]
     )
 
-    model = "meta-llama/llama-3.1-8b-instruct"
+    model = "nvidia/nemotron-3.5-super-vl:free"
     #openrouter models: nvidia/nemotron-3.5-super-vl:free, mistralai/mistral-nemo, meta-llama/llama-3.1-8b-instruct
     #google models: gemma-4-26b-a4b-it
 
-    user_prompt = "Use the XML <final_answer> tool with just 'hello' as the answer"
+    user_prompt = "This is a test session. Try every available tool"
 
     # URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 
@@ -32,7 +32,7 @@ def main() -> None:
 
     orch = Orchestrator()
 
-    print(orch.run(Agent.swe_bench, model, user_prompt, TOOLS_SCHEMA, AVAILABLE_TOOLS, URL, max_iter=10))
+    print(orch.run(Agent.swe_bench, model, user_prompt, TOOLS_SCHEMA, AVAILABLE_TOOLS, URL, max_iter=50))
 
 if __name__ == "__main__":
     main()

@@ -48,6 +48,7 @@ class HttpLLMClient:
         self.model = model
         self.supports_native_tools = True
         self.first_try = True
+        self.error_logs = []
 
     def generate(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
         """Tries native tool calling, falling back to XML/JSON prompt injection if unsupported."""
@@ -70,13 +71,14 @@ class HttpLLMClient:
     def _call_native_tools(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
         """Mode A: Standard API Tools."""
         try:
-            response = self.client.chat.completions.create(
+            raw_response = self.client.chat.completions.with_raw_response.create(
                 model=self.model,
                 messages=messages,
                 tools=tools_schema
             )
-            logger.info(response)
+            logger.info(raw_response)
         except APIError as e:
+            self.error_logs.append(e)
             status = getattr(e, "status_code", None)
             if status in (400, 404) and not self.first_try:
                 self.first_try = False
@@ -89,6 +91,8 @@ class HttpLLMClient:
                 raise WrongConfigError
             else:
                 raise e
+
+        response = raw_response.parse()
 
         input_tokens = response.usage.prompt_tokens
         output_tokens = response.usage.completion_tokens
@@ -110,20 +114,24 @@ class HttpLLMClient:
             for tc in extracted_tool_calls:
                 parsed_calls.append(tc)
 
-        return AgentTurn(input_tokens=input_tokens,
-                         output_tokens=output_tokens,
-                         text=parsed_text if parsed_text else msg.content,
-                         tool_calls=parsed_calls)
+        return AgentTurn(
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            text=parsed_text if parsed_text else msg.content,
+            tool_calls=parsed_calls,
+            retries=int(raw_response.http_response.request.headers.get("x-stainless-retry-count", 0))
+            )
 
     def _call_prompt_fallback(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
         """Mode B: Compatible with 100% of models (injects tools as plain text into the prompt)."""
         fallback_messages = self._convert_messages_for_fallback(messages, tools_schema)
 
         try:
-            response = self.client.chat.completions.create(
+            raw_response = self.client.chat.completions.with_raw_response.create(
                 model=self.model,
                 messages=fallback_messages
             )
+            logger.info(raw_response)
         except APIError as e:
             status = getattr(e, "status_code", None)
             if status in (400, 404) and not self.first_try:
@@ -137,6 +145,8 @@ class HttpLLMClient:
             else:
                 raise e
 
+        response = raw_response.parse()
+
         input_tokens = response.usage.prompt_tokens
         output_tokens = response.usage.completion_tokens
         raw_text = response.choices[0].message.content or ""
@@ -148,7 +158,8 @@ class HttpLLMClient:
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             text=clean_text if not parsed_calls else None,
-            tool_calls=parsed_calls
+            tool_calls=parsed_calls,
+            retries=int(raw_response.http_response.request.headers.get("x-stainless-retry-count", 0))
         )
 
     def _text_tool_call_helper(self, raw_text: str) -> tuple[str, List[ToolCall]]:
