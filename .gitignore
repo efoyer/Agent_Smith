@@ -30,4 +30,6 @@ Thumbs.db
 .coverage
 htmlcov/
 output.txt
-
+agent_logs/
+moulinette/
+testbed/

@@ -1,6 +1,7 @@
 from orchestrator.client import HttpLLMClient, KeyManager, ToolCallError, RateLimitError
 from model import StepMetrics, SolutionOutput, SandboxConfig
 from sandbox import run_in_sandbox
+from textwrap import dedent
 from enum import Enum
 import dataclasses
 import logging
@@ -28,69 +29,56 @@ class Agent(Enum):
 
 class Orchestrator:
 
+    class AgentLoopError(Exception):
+        def __init__(self, message: str, raw_text: str = "") -> None:
+            super().__init__(message)
+            self.raw_text = raw_text
+
     def __init__(self) -> None:
-        self.default_system_prompt: str = """You are an autonomous Python software engineering agent.
+        self.default_system_prompt: str = dedent("""\
+            You are an autonomous Python software engineering agent.
             Your objective is to solve the given programming problem cleanly and correctly.
 
             ### WORKFLOW RULES:
-            1. Tool Usage: Always use your available tools to inspect files, execute scripts, and run tests before finalizing.
+            1. Tool Usage: Always use your available tools to inspect the environment, write scripts, and run tests before finalizing.
             2. Error Handling: If execution fails or an error is raised, inspect the full traceback, diagnose the root cause, and iterate until the code passes.
-            3. Dependencies: Strictly use the standard library and explicitly authorized modules. Do not import external packages unless specified.
+            3. Dependencies: Strictly use the Python standard library and explicitly authorized modules. Do not install or import external packages unless specified.
 
             ### OUTPUT FORMAT (CRITICAL):
-            - If it does not already exist, create an 'output' folder where you will create the files.
-            - When you are ready to deliver your final solution, format your response EXACTLY as follows:
-            <final_answer>
-            ```python
-            # Your complete, corrected code here
+            - If it does not already exist, create an 'output' folder where you will save your generated files.
+            - When you are ready to deliver your final solution, invoke the `final_answer` tool.
+            - ABSOLUTELY NO text, greetings, explanations, or conversational filler in the final answer.
+            - Do not add any prefix, suffix, or internal chain-of-thought commentary to your final submission.""")
 
-            ```
-            </final_answer>
-            ABSOLUTELY NO text, greetings, explanations, or conversational filler outside the <final_answer>...</final_answer> tags.
-            Do not add any prefix, suffix, or internal chain-of-thought commentary in your final output.
-            Ensure all code fences (```) and XML closing tags (</final_answer>) are properly closed."""
-
-        self.mbpp_system_prompt: str = """You are an autonomous Python software engineering agent.
-            Your objective is to solve the given programming problem cleanly and correctly.
+        self.mbpp_system_prompt: str = dedent("""\
+            You are an autonomous Python algorithmic coding agent evaluated on the MBPP benchmark.
+            Your objective is to write self-contained, functionally correct Python code that passes all assertion tests.
 
             ### WORKFLOW RULES:
-            1. Tool Usage: Always use your available tools to inspect files, execute scripts, and run tests before finalizing.
-            2. Error Handling: If execution fails or an error is raised, inspect the full traceback, diagnose the root cause, and iterate until the code passes.
-            3. Dependencies: Strictly use the standard library and explicitly authorized modules. Do not import external packages unless specified.
+            1. Exact Signatures: You MUST use the exact function name, parameter order, and return types implied by the prompt and test assertions.
+            2. Test-Driven Verification: Before finalizing, execute your implementation against all provided `assert` statements and edge cases (empty inputs, negative numbers, zeroes, duplicates).
+            3. Self-Contained Code: Include all necessary standard library imports (`math`, `re`, `collections`, `itertools`, etc.) at the top of your code. Do not use third-party libraries.
 
             ### OUTPUT FORMAT (CRITICAL):
-            - If it does not already exist, create an 'output' folder where you will create the files.
-            - When you are ready to deliver your final solution, format your response EXACTLY as follows:
-            <final_answer>
-            ```python
-            # Your complete, corrected code here
+            - If required by the workspace, save your script inside the 'output' folder.
+            - When all assertions pass, submit ONLY the raw, executable Python code via the `final_answer` tool.
+            - Do NOT wrap the code in markdown backticks (```python ... ```) unless specifically required by the parser.
+            - ABSOLUTELY NO text, explanations, `assert` test blocks, or conversational filler in the `final_answer` payload.""")
 
-            ```
-            </final_answer>
-            ABSOLUTELY NO text, greetings, explanations, or conversational filler outside the <final_answer>...</final_answer> tags.
-            Do not add any prefix, suffix, or internal chain-of-thought commentary in your final output.
-            Ensure all code fences (```) and XML closing tags (</final_answer>) are properly closed."""
-
-        self.swe_bench_system_prompt: str = """You are an autonomous Python software engineering agent.
-            Your objective is to solve the given programming problem cleanly and correctly.
+        self.swe_bench_system_prompt: str = dedent("""\
+            You are an autonomous software engineering agent resolving a real-world GitHub issue in an existing Python repository (SWE-bench).
+            Your objective is to locate the root cause of the issue and apply a minimal, clean patch directly to the codebase.
 
             ### WORKFLOW RULES:
-            1. Tool Usage: Always use your available tools to inspect files, execute scripts, and run tests before finalizing.
-            2. Error Handling: If execution fails or an error is raised, inspect the full traceback, diagnose the root cause, and iterate until the code passes.
-            3. Dependencies: Strictly use the standard library and explicitly authorized modules. Do not import external packages unless specified.
+            1. Explore & Locate: Use search and file inspection tools to navigate the repository, understand the architecture, and locate the exact files and functions responsible for the issue.
+            2. Reproduce the Issue: Before modifying code, run the existing test suite or write a minimal reproduction script to confirm the bug or missing feature.
+            3. Minimal In-Place Edits: Modify the existing repository files directly. Keep your changes focused strictly on resolving the issue. Do not refactor unrelated code, alter formatting, or leave temporary debug files behind.
+            4. Verify & Prevent Regressions: Run the relevant unit tests (e.g., via `pytest` or `unittest`) to verify your fix works and does not break existing functionality. Clean up any temporary test scripts before finishing (`git status` should only show intended modifications).
 
             ### OUTPUT FORMAT (CRITICAL):
-            - If it does not already exist, create an 'output' folder where you will create the files.
-            - When you are ready to deliver your final solution, format your response EXACTLY as follows:
-            <final_answer>
-            ```python
-            # Your complete, corrected code here
-
-            ```
-            </final_answer>
-            ABSOLUTELY NO text, greetings, explanations, or conversational filler outside the <final_answer>...</final_answer> tags.
-            Do not add any prefix, suffix, or internal chain-of-thought commentary in your final output.
-            Ensure all code fences (```) and XML closing tags (</final_answer>) are properly closed."""
+            - Do NOT create an 'output' folder for repository fixes; edit the tracked repository files in place.
+            - Once the tests pass and the working tree is clean of untracked files, call the `final_answer` tool (passing the final git diff or required completion signal).
+            - ABSOLUTELY NO greetings, explanations, or conversational filler in the final answer.""")
 
 
     def run(self,
@@ -159,15 +147,25 @@ class Orchestrator:
 
             logger.info(f"Response:\n{messages[-1]['content']}\n\n")
 
-            if not turn.tool_calls:
-                messages.append({
-                    "role": "user",
-                    "content": (
-                        "You did not call any tools. If you need to inspect files, run tests or commands, use:\n"
-                        '<tool_call>{"name": "tool_name", "arguments": {...}}</tool_call>\n'
-                        "When you are ready with the final solution, call final answer with the solution as argument."
-                    )
-                })
+            if not turn.tool_calls and not solved:
+                if not http_cli.supports_native_tools:
+                    messages.append({
+                        "role": "user",
+                        "content": (
+                            "You did not call any tools. If you need to inspect files, run tests or commands, use:\n"
+                            '<tool_call>{"name": "tool_name", "arguments": {...}}</tool_call>\n'
+                            "When you are ready with the final solution, call final answer with the solution as argument."
+                        )
+                    })
+                else:
+                    messages.append({
+                        "role": "user",
+                        "content": (
+                            "You did not call any tools. If you need to inspect files, run tests, or execute commands, "
+                            "please use the available native tool calling interface. When you are ready with the final "
+                            "solution, provide your final answer directly."
+                        )
+                    })
                 continue
 
             for tc in turn.tool_calls:
@@ -237,14 +235,17 @@ class Orchestrator:
                 sandbox_output=toolcall_log["content"],
                 retries=turn.retries ##nombre de retry avant de recevoir une reponse ?
             ))
+            logger.debug(metric_logs[-1])
 
             if solved:
                 break
 
-        if not metric_logs and not solved:
-            raise Exception(f"No successful LLM calls were made")
+        if not metric_logs:
+            logger.error("No code was generated.")
+            raise self.AgentLoopError(f"No successful LLM calls were made")
         if not code:
-            raise Exception(f"Ran out of iterations (max_iter: {max_iter})")
+            logger.error(f"Ran out of iterations (max_iter: {max_iter})")
+            raise self.AgentLoopError(f"Ran out of iterations (max_iter: {max_iter})")
 
         total_time = time.perf_counter() - start_time
         last_output = metric_logs[-1].llm_output
@@ -264,5 +265,6 @@ class Orchestrator:
             system_prompt=system_prompt,
             error=None if solved else "No valid <final_answer> produced",
         )
+        logger.info(solution)
 
         return solution

@@ -7,20 +7,21 @@ import datetime
 
 def main() -> None:
 
+    log_dir_path = "agent_logs/"
     logging.basicConfig(
-    level=logging.ERROR,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    handlers=[
-        logging.FileHandler(f"agent_session_{datetime.datetime.now()}.log", mode="a"),  # 'a' pour append, 'w' pour écraser
-        logging.StreamHandler(sys.stdout)                  # Pour afficher dans le terminal
-    ]
-)
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        handlers=[
+            logging.FileHandler(f"{log_dir_path}agent_session_{datetime.datetime.now()}.log", mode="a"),  # 'a' pour append, 'w' pour écraser
+            logging.StreamHandler(sys.stdout)                  # Pour afficher dans le terminal
+        ]
+    )
 
-    model = "mistralai/mistral-nemo"
-    #openrouter models: nvidia/nemotron-3.5-super-vl:free, mistralai/mistral-nemo
+    model = "meta-llama/llama-3.1-8b-instruct"
+    #openrouter models: nvidia/nemotron-3.5-super-vl:free, mistralai/mistral-nemo, meta-llama/llama-3.1-8b-instruct
     #google models: gemma-4-26b-a4b-it
 
-    user_prompt = "This is a debugging session. Create a webpage in the testbed directory."
+    user_prompt = "Use the XML <final_answer> tool with just 'hello' as the answer"
 
     # URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 

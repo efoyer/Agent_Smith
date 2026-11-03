@@ -24,6 +24,10 @@ class AgentTurn:
     tool_calls: List[ToolCall] = field(default_factory=list)
     retries: int = 0
 
+class WrongConfigError(Exception):
+    def __init__(self, message: str="API Config Error (Error code: 401). Make sure the env variable is correctly setup.", raw_text: str = "") -> None:
+        super().__init__(message)
+        self.raw_text = raw_text
 
 class ToolCallError(Exception):
     def __init__(self, message: str, raw_text: str = "") -> None:
@@ -71,6 +75,7 @@ class HttpLLMClient:
                 messages=messages,
                 tools=tools_schema
             )
+            logger.info(response)
         except APIError as e:
             status = getattr(e, "status_code", None)
             if status in (400, 404) and not self.first_try:
@@ -81,9 +86,7 @@ class HttpLLMClient:
             elif status in (402, 429):
                 raise RateLimitError()
             elif status == 401:
-                self.key_manager.cd_key(self.api_key, -1)
-                self.api_key = self.key_manager.get_key()
-                return self._call_native_tools(messages, tools_schema)
+                raise WrongConfigError
             else:
                 raise e
 
@@ -99,9 +102,17 @@ class HttpLLMClient:
                     name=tc.function.name,
                     arguments=json.loads(tc.function.arguments)
                 ))
+        parsed_text = None
+        extracted_tool_calls = []
+        if msg.content:
+            parsed_text, extracted_tool_calls = self._text_tool_call_helper(msg.content)
+        if extracted_tool_calls:
+            for tc in extracted_tool_calls:
+                parsed_calls.append(tc)
+
         return AgentTurn(input_tokens=input_tokens,
                          output_tokens=output_tokens,
-                         text=msg.content,
+                         text=parsed_text if parsed_text else msg.content,
                          tool_calls=parsed_calls)
 
     def _call_prompt_fallback(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
@@ -122,9 +133,7 @@ class HttpLLMClient:
             elif status in (402, 429):
                 raise RateLimitError()
             elif status == 401:
-                self.key_manager.cd_key(self.api_key, -1)
-                self.api_key = self.key_manager.get_key()
-                return self._call_prompt_fallback(messages, tools_schema)
+                raise WrongConfigError
             else:
                 raise e
 
@@ -132,6 +141,17 @@ class HttpLLMClient:
         output_tokens = response.usage.completion_tokens
         raw_text = response.choices[0].message.content or ""
 
+        if raw_text:
+            clean_text, parsed_calls = self._text_tool_call_helper(raw_text)
+
+        return AgentTurn(
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            text=clean_text if not parsed_calls else None,
+            tool_calls=parsed_calls
+        )
+
+    def _text_tool_call_helper(self, raw_text: str) -> tuple[str, List[ToolCall]]:
         tool_blocks = re.findall(r"<tool_call>(.*?)</tool_call>", raw_text, re.DOTALL)
         if not tool_blocks and "<tool_call>" in raw_text:
             # Model started a tag without closing it
@@ -185,13 +205,7 @@ class HttpLLMClient:
                 error_msg = f"ToolCall ('{block_content[:100]}') was NOT a valid JSON or tool format"
                 logger.debug(f"invalid JSON. ERROR: '{error_msg}'")
                 raise ToolCallError(error_msg, raw_text=raw_text)
-
-        return AgentTurn(
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            text=clean_text if not parsed_calls else None,
-            tool_calls=parsed_calls
-        )
+        return clean_text, parsed_calls
 
     def _convert_messages_for_fallback(self, messages: List[Dict], tools_schema: List[Dict]) -> List[Dict]:
         """Translates message history and injects tool instructions for models lacking native support."""
