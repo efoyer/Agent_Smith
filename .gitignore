@@ -1,7 +1,6 @@
 # Environment
 .env
 .python-version
-<<<<<<< HEAD
 
 .venv/
 venv/
@@ -30,4 +29,8 @@ Thumbs.db
 .coverage
 htmlcov/
 output.txt
+
+
+_test_mcp_server.py
+
 
