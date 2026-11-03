@@ -29,7 +29,6 @@ Thumbs.db
 .coverage
 htmlcov/
 
-test_sandbox.py
 _test_mcp_server.py
 
 
