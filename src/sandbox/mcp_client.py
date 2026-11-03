@@ -168,7 +168,7 @@ class MCPClient:
 
     async def _helper_call(self, name, args, kwargs):
         # Les signatures explicites ci-dessous conservent les erreurs Python
-        # ordinaires en cas d'arguments absents, inconnus ou en double.
+        # ordinaires en cas d'arguments absents, inconnus ou en double
         async def list_resources():
             if not self.capabilities.resources:
                 return []
@@ -203,7 +203,7 @@ class MCPClient:
         return result
 
     def dispatch(self, name, args, kwargs):
-        # Le worker ne peut demander que les opérations découvertes ou exposées.
+        # Le worker ne peut demander que les operations découvertes ou exposees
         if name in self.tools:
             return self._submit(self._tool_call(name, args, kwargs))
         if name in MCP_HELPERS:
