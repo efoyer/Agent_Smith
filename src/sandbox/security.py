@@ -253,7 +253,7 @@ def get_safe_import(config, policy):
         return ModuleView(module, config, policy)
     return SafeCallable(safe_import)
 
-
+# Class qui limite les fichiers accessibles et evite les moyens de contourner les restrictions
 class FilePolicy:
     """Fix roots at startup; open() does not follow symlinks while opening files."""
 
@@ -276,8 +276,8 @@ class FilePolicy:
         if opener is not None or closefd is not True:
             raise PermissionError("Custom openers and closefd=False are forbidden.")
         path = self.validate(file)
-        # Le controle puis builtins.open(path) laisserait une course aux symlinks.
-        # Chaque composant est ouvert relativement au fd du parent, sans symlink.
+        # Le controle puis builtins.open(path) laisserait une course aux symlinks
+        # Chaque composant est ouvert relativement au fd du parent, sans symlink
         def nofollow_opener(_path, flags):
             directory_fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
             try:
@@ -317,7 +317,6 @@ class FilePolicy:
                        "function.__new__"}:
             raise SecurityError(f"Runtime introspection '{event}' is forbidden.")
         elif event.startswith("os."):
-            # Les opérations de fichiers nécessaires passent par open().
             raise PermissionError(f"System operation '{event}' is forbidden.")
 
 
