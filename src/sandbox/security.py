@@ -142,8 +142,10 @@ class SafeFormatter(string.Formatter):
     """Apply the same validation to the formatting engine provided by string.Formatter."""
 
     def get_field(self, field_name, args, kwargs):
-        import _string
-        _, rest = _string.formatter_field_name_split(field_name)
+        formatter_field_name_split = importlib.import_module(
+            "_string"
+        ).formatter_field_name_split
+        _, rest = formatter_field_name_split(field_name)
         for is_attr, key in rest:
             if is_attr:
                 check_attribute(key)
