@@ -32,7 +32,7 @@ def main() -> None:
 
     orch = Orchestrator()
 
-    print(orch.run(Agent.swe_bench, model, user_prompt, TOOLS_SCHEMA, AVAILABLE_TOOLS, URL, mcp_command, max_iter=50))
+    print(orch.run(Agent.swe_bench, model, user_prompt, URL, mcp_command, max_iter=10))
 
 if __name__ == "__main__":
     main()
