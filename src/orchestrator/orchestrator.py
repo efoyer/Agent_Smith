@@ -30,7 +30,7 @@ class Agent(Enum):
     default = "default"
     mbpp = "mbpp"
     swe_bench = "swe_bench"
-    
+
 class Orchestrator:
 
     @dataclass
@@ -271,7 +271,9 @@ class Orchestrator:
                                 "role": "tool",
                                 "tool_call_id": tc.id,
                                 "name": tc.name,
-                                "content": output
+                                "content": output,
+                                "success": tc.success,
+                                "error_msg": tc.error_msg
                             }
                             result.messages.append(toolcall_log)
                             result.tool_logs.append(output)

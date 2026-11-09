@@ -15,6 +15,8 @@ class ToolCall:
     id: str
     name: str
     arguments: Dict[str, Any]
+    success: bool
+    error_msg: str
 
 
 @dataclass
@@ -169,6 +171,7 @@ class HttpLLMClient:
         )
 
     def _text_tool_call_helper(self, raw_text: str) -> tuple[str, List[ToolCall]]:
+        sucess = True
         tool_blocks = re.findall(r"<tool_call>(.*?)</tool_call>", raw_text, re.DOTALL)
         if not tool_blocks and "<tool_call>" in raw_text:
             # Model started a tag without closing it
@@ -176,6 +179,8 @@ class HttpLLMClient:
             tool_blocks = [truncated]
 
         clean_text = re.sub(r"<tool_call>.*?</tool_call>", "", raw_text, flags=re.DOTALL).strip()
+        if not clean_text:
+            clean_text = re.sub(r"<invoke>.*?</invoke>", "", raw_text, flags=re.DOTALL).strip()
 
         parsed_calls = []
         for block in tool_blocks:
@@ -189,7 +194,9 @@ class HttpLLMClient:
                 parsed_calls.append(ToolCall(
                     id=f"call_{uuid.uuid4().hex[:8]}",
                     name=xml_name.group(1).strip(),
-                    arguments=data.get("arguments", {})
+                    arguments=data.get("arguments", {}),
+                    sucess=True,
+                    error_msg=""
                 ))
                 continue
 
@@ -216,12 +223,21 @@ class HttpLLMClient:
                 parsed_calls.append(ToolCall(
                     id=f"call_{uuid.uuid4().hex[:8]}",
                     name=data["name"],
-                    arguments=data.get("arguments", {})
+                    arguments=data.get("arguments", {}),
+                    sucess=True,
+                    error_msg=""
                 ))
             elif block_content:
                 error_msg = f"ToolCall ('{block_content[:100]}') was NOT a valid JSON or tool format"
+                parsed_calls.append(ToolCall(
+                    id=f"call_{uuid.uuid4().hex[:8]}",
+                    name=data["name"],
+                    arguments="",
+                    sucess=False,
+                    error_msg=error_msg
+                ))
                 logger.debug(f"invalid JSON. ERROR: '{error_msg}'")
-                raise ToolCallError(error_msg, raw_text=raw_text)
+
         return clean_text, parsed_calls
 
     def _convert_messages_for_fallback(self, messages: List[Dict], tools_schema: List[Dict]) -> List[Dict]:
