@@ -1,0 +1,111 @@
+
+import argparse
+import shlex
+import subprocess
+import sys
+import tempfile
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from AVAILABLE_TOOLS import AVAILABLE_TOOLS, TOOLS_SCHEMA
+from orchestrator import Agent, Orchestrator
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Agent Smith CLI"
+    )
+
+    parser.add_argument(
+        "--task-file",
+        required=True,
+        help="Chemin vers la tâche JSON"
+    )
+
+    parser.add_argument(
+        "--output",
+        required=True,
+        help="Chemin vers le résultat JSON"
+    )
+
+    parser.add_argument(
+        "--model-name",
+        required=True,
+        help="Nom du modèle LLM"
+    )
+
+    parser.add_argument(
+        "--provider-url",
+        required=True,
+        help="URL du fournisseur LLM"
+    )
+
+    args = parser.parse_args()
+    if not Path(args.task_file).is_file():
+        parser.error(f"Fichier de tâche introuvable : {args.task_file}")
+    return args
+
+
+def run_task(task, model_name, provider_url, agent, command):
+    result = Orchestrator().run(
+        agent=agent,
+        model_name=model_name,
+        user_prompt=(
+            task.model_dump_json(indent=2)
+            + "\nVerify the solution with the MCP tools before calling final_answer."
+            + (" For SWE-bench, run the evaluation with run_command: "
+               "bash /tmp/agent-smith-eval.sh in /testbed; "
+               "submit final_answer(get_patch())." if agent == Agent.swe_bench else "")
+        ),
+        tools_schema=TOOLS_SCHEMA,
+        available_tools=AVAILABLE_TOOLS,
+        URL=provider_url,
+        mcp_command=shlex.join(command),
+        max_iter=10 if agent == Agent.mbpp else 30,
+        config_file_path=str(ROOT / "config.json"),
+    )
+    if result is None:
+        raise RuntimeError("The agent returned no result.")
+    result.task_id = str(task.task_id) if agent == Agent.mbpp else task.instance_id
+    result.benchmark = "mbpp" if agent == Agent.mbpp else "swebench"
+    return result
+
+
+def solve_mbpp(task, model_name, provider_url):
+    return run_task(task, model_name, provider_url, Agent.mbpp, [
+        sys.executable, str(ROOT / "mcp_tools_mbpp.py"),
+    ])
+
+
+def solve_swebench(task, model_name, provider_url):
+    """Run our MCP server inside the image supplied with the task."""
+    container = "agent-smith-" + uuid.uuid4().hex
+
+    def docker(*args):
+        subprocess.run(["docker", *args], check=True, stdout=sys.stderr)
+
+    docker("create", "--name", container, "--workdir", "/testbed",
+           "--entrypoint", "sleep", task.docker_image, "infinity")
+    try:
+        docker("start", container)
+        docker("exec", container, "python3", "-m", "venv", "/tmp/agent-smith-mcp")
+        python = "/tmp/agent-smith-mcp/bin/python"
+        docker("exec", container, python, "-m", "pip", "install", "mcp<2")
+        docker("cp", str(ROOT / "src/mcp_tools_swebench.py"),
+               f"{container}:/tmp/agent-smith-tools.py")
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "eval.sh"
+            script.write_text(task.eval_script, encoding="utf-8")
+            docker("cp", str(script), f"{container}:/tmp/agent-smith-eval.sh")
+        return run_task(task, model_name, provider_url, Agent.swe_bench, [
+            "docker", "exec", "-i", "-e", "TESTBED_PATH=/testbed",
+            container, python, "/tmp/agent-smith-tools.py",
+        ])
+    finally:
+        cleanup = subprocess.run(["docker", "rm", "-f", container],
+                                 stdout=sys.stderr, timeout=20)
+        if cleanup.returncode:
+            print(f"Could not remove container {container}", file=sys.stderr)
