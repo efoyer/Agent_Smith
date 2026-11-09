@@ -228,13 +228,13 @@ class Orchestrator:
                             api_url=URL,
                             model_name=model_name,
                             llm_output=turn.text if turn.text else "",
-                            sandbox_input=str([tc.arguments for tc in turn.tool_calls]), # Correction 3 : liste compréhensive
+                            sandbox_input=str([tc.arguments for tc in turn.tool_calls]),
                             sandbox_output="",
                             retries=turn.retries
                         )
                         result.metric_logs.append(current_step_metric)
 
-                        step_output = []
+                        step_outputs = []
                         for tc in turn.tool_calls:
                             func = available_tools.get(tc.name)
 
@@ -263,6 +263,9 @@ class Orchestrator:
                                 output = sandbox_res.get("output") or sandbox_res.get("error") or ""
                             else:
                                 output = str(sandbox_res)
+
+                            step_outputs.append(output)
+                            current_step_metric.sandbox_output = "\n".join(step_outputs)
 
                             toolcall_log = {
                                 "role": "tool",
