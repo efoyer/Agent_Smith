@@ -25,6 +25,10 @@ class AgentTurn:
     tool_calls: List[ToolCall] = field(default_factory=list)
     retries: int = 0
 
+class WrongConfigError(Exception):
+    def __init__(self, message: str="API Config Error (Error code: 401). Make sure the env variable is correctly setup.", raw_text: str = "") -> None:
+        super().__init__(message)
+        self.raw_text = raw_text
 
 class ToolCallError(Exception):
     def __init__(self, message: str, raw_text: str = "") -> None:
@@ -50,76 +54,50 @@ class HttpLLMClient:
         self.model = model
         self.supports_native_tools = True
         self.first_try = True
-        self.buffer_time = 20
+        self.error_logs = []
 
     def generate(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
         """Tries native tool calling, falling back to XML/JSON prompt injection if unsupported."""
-        for i in range(3):
-            if self.supports_native_tools:
-                try:
-                    return self._call_native_tools(messages, tools_schema)
-                except APIError as e:
-                    status = getattr(e, "status_code", None)
-                    if status in (400, 404):
-                        logger.error(f"Current model '{self.model}' does not support native tool_calls ({status}). Falling back to tool injection!")
-                        self.supports_native_tools = False
-                        continue
-                    while status in (402, 429):
-                        if self.first_try:
-                            logger.info(f"Too Many Request. Buffering for {self.buffer_time}s")
-                            time.sleep(self.buffer_time + 1)
-                        old_key = self.api_key
-                        self.api_key = self.key_manager.get_key()
-                        if old_key == self.api_key:
-                            self.first_try = False
-                        else:
-                            self.first_try = True
-                        try:
-                            return self._call_native_tools(messages, tools_schema)
-                        except APIError as e:
-                            status = getattr(e, "status_code", None)
-                    if status == 500:
-                        raise ServerUnreachableError()
-                    else:
-                        raise
-            else:
-                try:
-                    return self._call_prompt_fallback(messages, tools_schema)
-                except APIError as e:
-                    status = getattr(e, "status_code", None)
-                    while status in (402, 429):
-                        if self.first_try:
-                            logger.info(f"Too Many Request. Buffering for {self.buffer_time}s")
-                            time.sleep(self.buffer_time + 1)
-                        old_key = self.api_key
-                        self.api_key = self.key_manager.get_key()
-                        if old_key == self.api_key:
-                            self.first_try = False
-                        else:
-                            self.first_try = True
-                        try:
-                            return self._call_prompt_fallback(messages, tools_schema)
-                        except KeyManager.AllKeysExhaustedError as e:
-                            raise e
-                except Exception as e:
+        if self.supports_native_tools:
+            try:
+                return self._call_native_tools(messages, tools_schema)
+            except APIError as e:
+                status = getattr(e, "status_code", None)
+                if status in (400, 404) and self.first_try:
+                    logger.error(f"Current model '{self.model}' does not support native tool_calls ({status}). Falling back to tool injection!")
+                    self.supports_native_tools = False
+                    self.first_try = False
+                elif status in (402, 429):
+                    raise RateLimitError()
+                else:
                     raise e
 
 
     def _call_native_tools(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
         """Mode A: Standard API Tools."""
         try:
-            response = self.client.chat.completions.create(
+            raw_response = self.client.chat.completions.with_raw_response.create(
                 model=self.model,
                 messages=messages,
                 tools=tools_schema
             )
+            logger.info(raw_response)
         except APIError as e:
+            self.error_logs.append(e)
             status = getattr(e, "status_code", None)
-            if status in (400, 404, 402, 429) and not self.first_try:
-                self.key_manager.cd_key(self.api_key, self.buffer_time)
-                raise e
+            if status in (400, 404) and not self.first_try:
+                self.first_try = False
+                self.key_manager.cd_key(self.api_key, 30)
+                self.api_key = self.key_manager.get_key()
+                return self._call_native_tools(messages, tools_schema)
+            elif status in (402, 429):
+                raise RateLimitError()
+            elif status == 401:
+                raise WrongConfigError
             else:
-                raise
+                raise e
+
+        response = raw_response.parse()
 
         input_tokens = response.usage.prompt_tokens
         output_tokens = response.usage.completion_tokens
@@ -133,30 +111,63 @@ class HttpLLMClient:
                     name=tc.function.name,
                     arguments=json.loads(tc.function.arguments)
                 ))
-        return AgentTurn(input_tokens=input_tokens,
-                         output_tokens=output_tokens,
-                         text=msg.content,
-                         tool_calls=parsed_calls)
+        parsed_text = None
+        extracted_tool_calls = []
+        if msg.content:
+            parsed_text, extracted_tool_calls = self._text_tool_call_helper(msg.content)
+        if extracted_tool_calls:
+            for tc in extracted_tool_calls:
+                parsed_calls.append(tc)
+
+        return AgentTurn(
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            text=parsed_text if parsed_text else msg.content,
+            tool_calls=parsed_calls,
+            retries=int(raw_response.http_response.request.headers.get("x-stainless-retry-count", 0))
+            )
 
     def _call_prompt_fallback(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
         """Mode B: Compatible with 100% of models (injects tools as plain text into the prompt)."""
         fallback_messages = self._convert_messages_for_fallback(messages, tools_schema)
 
         try:
-            response = self.client.chat.completions.create(
+            raw_response = self.client.chat.completions.with_raw_response.create(
                 model=self.model,
                 messages=fallback_messages
             )
+            logger.info(raw_response)
         except APIError as e:
             status = getattr(e, "status_code", None)
-            if status in (400, 404, 402, 429):
-                self.key_manager.cd_key(self.api_key, self.buffer_time)
-            raise e
+            if status in (400, 404) and not self.first_try:
+                self.key_manager.cd_key(self.api_key, 30)
+                self.api_key = self.key_manager.get_key()
+                return self._call_prompt_fallback(messages, tools_schema)
+            elif status in (402, 429):
+                raise RateLimitError()
+            elif status == 401:
+                raise WrongConfigError
+            else:
+                raise e
+
+        response = raw_response.parse()
 
         input_tokens = response.usage.prompt_tokens
         output_tokens = response.usage.completion_tokens
         raw_text = response.choices[0].message.content or ""
 
+        if raw_text:
+            clean_text, parsed_calls = self._text_tool_call_helper(raw_text)
+
+        return AgentTurn(
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            text=clean_text if not parsed_calls else None,
+            tool_calls=parsed_calls,
+            retries=int(raw_response.http_response.request.headers.get("x-stainless-retry-count", 0))
+        )
+
+    def _text_tool_call_helper(self, raw_text: str) -> tuple[str, List[ToolCall]]:
         tool_blocks = re.findall(r"<tool_call>(.*?)</tool_call>", raw_text, re.DOTALL)
         if not tool_blocks and "<tool_call>" in raw_text:
             # Model started a tag without closing it
@@ -210,13 +221,7 @@ class HttpLLMClient:
                 error_msg = f"ToolCall ('{block_content[:100]}') was NOT a valid JSON or tool format"
                 logger.debug(f"invalid JSON. ERROR: '{error_msg}'")
                 raise ToolCallError(error_msg, raw_text=raw_text)
-
-        return AgentTurn(
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            text=clean_text if not parsed_calls else None,
-            tool_calls=parsed_calls
-        )
+        return clean_text, parsed_calls
 
     def _convert_messages_for_fallback(self, messages: List[Dict], tools_schema: List[Dict]) -> List[Dict]:
         """Translates message history and injects tool instructions for models lacking native support."""

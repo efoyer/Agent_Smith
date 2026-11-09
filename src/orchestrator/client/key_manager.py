@@ -20,7 +20,7 @@ class KeyManager():
         self.provider = provider
 
         load_dotenv()
-        api_keys = os.getenv(f"{provider}_API_KEY")
+        api_keys = os.getenv(provider)
         if not api_keys:
             raise self.NoAPIKeysProvided(
                 f"No API keys where found for this provider: {self.provider}")
@@ -42,6 +42,9 @@ class KeyManager():
         i = 0
         for i, (_, k) in enumerate(self.api_queue):
             if k == key:
+                if retry_after == -1:
+                    self.api_queue.pop(i)
+                    break
                 self.api_queue[i] = (time.time() + retry_after, key)
                 heapq.heapify(self.api_queue)
                 logger.info(f"Permutting to the next API key")
