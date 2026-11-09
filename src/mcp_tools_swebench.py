@@ -286,12 +286,20 @@ def get_patch() -> str:
 
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--transport",
         choices=["stdio", "streamable-http"],
         default="stdio",
     )
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
+    mcp.settings.host = args.host
+    mcp.settings.port = args.port
     mcp.run(transport=args.transport)
+
+
+if __name__ == "__main__":
+    main()

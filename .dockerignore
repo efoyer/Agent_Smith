@@ -1,0 +1,9 @@
+.git
+.venv
+.env
+.agents
+__pycache__
+**/__pycache__
+*.pdf
+build
+dist
