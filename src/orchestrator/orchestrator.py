@@ -101,89 +101,47 @@ class Orchestrator:
                 provider = json.load(f).get(URL, "")
         except FileNotFoundError or PermissionError as e:
             raise e
-        key_manager = KeyManager(provider=provider)
+
+        key_manager = KeyManager(provider)
+
+        system_prompt = getattr(self, f"{agent.value}_system_prompt", self.default_system_prompt)
         sbconfig = SandboxConfig()
         with SandboxSession(sbconfig, mcp_command=mcp_command) as session:
 
             tools_schema, available_tools = build_session_tools(session.client)
-            full_system_prompt = self.system_prompt + "\n\n" + session.manual
+            full_system_prompt = system_prompt + "\n\n" + session.manual
             messages = [
                 {"role": "system", "content": full_system_prompt},
                 {"role": "user", "content": user_prompt},
             ]
 
-        system_prompt = getattr(self, f"{agent.value}_system_prompt", self.default_system_prompt)
+            metric_logs: list[StepMetrics] = []
+            http_cli = HttpLLMClient(URL, key_manager, model_name)
 
-        messages: list[dict[Any, Any]] = [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ]
-
-        metric_logs: list[StepMetrics] = []
-        http_cli = HttpLLMClient(URL, key_manager, model_name)
-
-        code = ""
-        solved = False
-        for i in range(max_iter):
-            request_start = time.perf_counter_ns()
-            try:
-                turn = http_cli.generate(messages, tools_schema)
-            except ToolCallError as e:
-                logger.error(f"ERROR LOGS: {e}")
-                if getattr(e, "raw_text", None):
-                    messages.append({"role": "assistant", "content": e.raw_text})
-                messages.append({
-                    "role": "user",
-                    "content": (
-                        f"Format Error: Your tool call was invalid ({e}).\n"
-                        'Please re-try with valid JSON: <tool_call>{"name": "...", "arguments": {...}}</tool_call>'
-                    )
-                })
-                continue
-
-            request_time = (time.perf_counter_ns() - request_start) / 1000000
-
-            messages.append({
-                "role": "assistant",
-                "content": turn.text,
-                "tool_calls": [
-                    {
-                        "id": tc.id,
-                        "type": "function",
-                        "function": {"name": tc.name, "arguments": json.dumps(tc.arguments)}
-                    } for tc in turn.tool_calls
-                ]
-            })
-
-            logger.info(f"Response:\n{messages[-1]['content']}\n\n")
-
-            if not turn.tool_calls and not solved:
-                if not http_cli.supports_native_tools:
+            code = ""
+            solved = False
+            for i in range(max_iter):
+                request_start = time.perf_counter_ns()
+                try:
+                    turn = http_cli.generate(messages, tools_schema)
+                except ToolCallError as e:
+                    logger.error(f"ERROR LOGS: {e}")
+                    if getattr(e, "raw_text", None):
+                        messages.append({"role": "assistant", "content": e.raw_text})
                     messages.append({
                         "role": "user",
                         "content": (
-                            "You did not call any tools. If you need to inspect files, run tests or commands, use:\n"
-                            '<tool_call>{"name": "tool_name", "arguments": {...}}</tool_call>\n'
-                            "When you are ready with the final solution, call final answer with the solution as argument."
+                            f"Format Error: Your tool call was invalid ({e}).\n"
+                            'Please re-try with valid JSON: <tool_call>{"name": "...", "arguments": {...}}</tool_call>'
                         )
                     })
-                else:
-                    messages.append({
-                        "role": "user",
-                        "content": (
-                            "You did not call any tools. If you need to inspect files, run tests, or execute commands, "
-                            "please use the available native tool calling interface. When you are ready with the final "
-                            "solution, provide your final answer directly."
-                        )
-                    })
-                continue
+                    continue
 
-            for tc in turn.tool_calls:
-                func = available_tools.get(tc.name)
+                request_time = (time.perf_counter_ns() - request_start) / 1000000
 
                 messages.append({
                     "role": "assistant",
-                    "content": turn.text,
+                    "content": turn.text if turn else "",
                     "tool_calls": [
                         {
                             "id": tc.id,
@@ -195,53 +153,42 @@ class Orchestrator:
 
                 logger.info(f"Response:\n{messages[-1]['content']}\n\n")
 
-                if not turn.tool_calls:
-                    # No tool calls made; if answer provided or finished, check for final answer
-                    if turn.text and FINAL_ANSWER_RE.search(turn.text):
-                        solved = True
-                        match = FINAL_ANSWER_RE.search(turn.text)
-                        code = match.group(1).strip() if match else ""
-                        metric_logs.append(StepMetrics(
-                            step=i,
-                            input_tokens=turn.input_tokens,
-                            output_tokens=turn.output_tokens,
-                            request_time_ms=request_time,
-                            api_url=URL,
-                            model_name=model_name,
-                            llm_output=turn.text if turn.text else "",
-                            sandbox_input="",
-                            sandbox_output="",
-                            retries=turn.retries ##nombre de retry avant de recevoir une reponse ?
-                        ))
-                        break
-                    else:
+                if not turn.tool_calls and not solved:
+                    if not http_cli.supports_native_tools:
                         messages.append({
                             "role": "user",
                             "content": (
                                 "You did not call any tools. If you need to inspect files, run tests or commands, use:\n"
                                 '<tool_call>{"name": "tool_name", "arguments": {...}}</tool_call>\n'
-                                "When you are ready with the final solution, wrap it in <final_answer>...</final_answer>."
+                                "When you are ready with the final solution, call final answer with the solution as argument."
                             )
                         })
-                        continue
+                    else:
+                        messages.append({
+                            "role": "user",
+                            "content": (
+                                "You did not call any tools. If you need to inspect files, run tests, or execute commands, "
+                                "please use the available native tool calling interface. When you are ready with the final "
+                                "solution, provide your final answer directly."
+                            )
+                        })
+                    continue
 
                 for tc in turn.tool_calls:
-                    if solved:
-                        break
                     func = available_tools.get(tc.name)
 
-                if agent == Agent.mbpp:
-                    mcp_cmd = f"{sys.executable} mcp_tools_mbpp.py"
-                elif agent == Agent.swe_bench:
-                    mcp_cmd = f"{sys.executable} mcp_tools_swebench.py"
-                else:
-                    mcp_cmd = ""
+                    sbconfig = SandboxConfig()
+
+                    args = tc.arguments
+                    if isinstance(args, str):
+                        try:
+                            args = json.loads(args)
+                        except Exception:
+                            args = {"raw": args}
 
                     logger.info(f"run tool '{tc.name}' with args:\n{args}\n")
 
-                    if tc.name == "final_answer":
-                        code_to_run = f"final_answer({args['code']!r})"
-                    elif tc.name in ["python_code", "run_python_code", "run_code"]:
+                    if tc.name in ["python_code", "run_python_code", "run_code"]:
                         code_to_run = args.get("code", "") if isinstance(args, dict) else str(args)
                     else:
                         args_kwargs = ", ".join(f"{k}={repr(v)}" for k, v in args.items()) if isinstance(args, dict) else ""
@@ -265,70 +212,55 @@ class Orchestrator:
                         "content": output
                     }
 
-            metric_logs.append(StepMetrics(
-                step=i,
-                input_tokens=turn.input_tokens,
-                output_tokens=turn.output_tokens,
-                request_time_ms=request_time,
-                api_url=URL,
-                model_name=model_name,
-                llm_output=turn.text if turn.text else "",
-                sandbox_input=str(turn.tool_calls),
-                sandbox_output=toolcall_log["content"],
-                retries=turn.retries ##nombre de retry avant de recevoir une reponse ?
-            ))
-            logger.debug(metric_logs[-1])
+                    messages.append(toolcall_log)
 
-            if solved:
-                break
+                    if tc.name == "final_answer":
+                        solved = True
+                        code = tc.arguments['code']
+                        break
 
-        if not metric_logs:
-            logger.error("No code was generated.")
-            raise self.AgentLoopError(f"No successful LLM calls were made")
-        if not code:
-            logger.error(f"Ran out of iterations (max_iter: {max_iter})")
-            raise self.AgentLoopError(f"Ran out of iterations (max_iter: {max_iter})")
+                metric_logs.append(StepMetrics(
+                    step=i,
+                    input_tokens=turn.input_tokens,
+                    output_tokens=turn.output_tokens,
+                    request_time_ms=request_time,
+                    api_url=URL,
+                    model_name=model_name,
+                    llm_output=turn.text if turn.text else "",
+                    sandbox_input=str(turn.tool_calls),
+                    sandbox_output=toolcall_log["content"],
+                    retries=turn.retries ##nombre de retry avant de recevoir une reponse ?
+                ))
+                logger.debug(metric_logs[-1])
 
+                if solved:
+                    break
 
-        solution = SolutionOutput(
-            task_id="",
-            benchmark="mbpp",
-            success=solved,
-            solution=code,
-            iterations=len(metric_logs),
-            total_requests=sum(1 + s.retries for s in metric_logs),
-            total_input_tokens=sum(s.input_tokens for s in metric_logs),
-            total_output_tokens=sum(s.output_tokens for s in metric_logs),
-            total_time_seconds=total_time,
-            steps=metric_logs,
-            system_prompt=system_prompt,
-            error=None if solved else "No valid <final_answer> produced",
-        )
-        logger.info(solution)
+            if not metric_logs:
+                logger.error("No code was generated.")
+                raise self.AgentLoopError(f"No successful LLM calls were made")
+            if not code:
+                logger.error(f"Ran out of iterations (max_iter: {max_iter})")
+                raise self.AgentLoopError(f"Ran out of iterations (max_iter: {max_iter})")
 
-        if not metric_logs:
-            raise RuntimeError("No successful LLM calls were made")
-        if not code:
-            logger.debug(messages)
-            raise RuntimeError(f"Ran out of iterations (max_iter: {max_iter})")
+            total_time = time.perf_counter() - start_time
+            last_output = metric_logs[-1].llm_output
+            logger.debug(last_output)
 
-        total_time = time.perf_counter() - start_time
-        last_output = metric_logs[-1].llm_output
-        logger.debug(last_output)
+            solution = SolutionOutput(
+                task_id="",
+                benchmark="mbpp",
+                success=solved,
+                solution=code,
+                iterations=len(metric_logs),
+                total_requests=sum(1 + s.retries for s in metric_logs),
+                total_input_tokens=sum(s.input_tokens for s in metric_logs),
+                total_output_tokens=sum(s.output_tokens for s in metric_logs),
+                total_time_seconds=total_time,
+                steps=metric_logs,
+                system_prompt=system_prompt,
+                error=None if solved else "No valid <final_answer> produced",
+            )
+            logger.info(solution)
 
-        solution = SolutionOutput(
-            task_id="",
-            benchmark="mbpp",
-            success=solved,
-            solution=code,
-            iterations=len(metric_logs),
-            total_requests=sum(1 + s.retries for s in metric_logs),
-            total_input_tokens=sum(s.input_tokens for s in metric_logs),
-            total_output_tokens=sum(s.output_tokens for s in metric_logs),
-            total_time_seconds=total_time,
-            steps=metric_logs,
-            system_prompt=full_system_prompt,
-            error=None if solved else "No valid <final_answer> produced",
-        )
-
-        return solution
+            return solution

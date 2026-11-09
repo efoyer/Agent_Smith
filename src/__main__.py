@@ -17,15 +17,15 @@ def main() -> None:
         ]
     )
 
-    model = "nvidia/nemotron-3.5-super-vl:free"
+    model = "gemma-4-26b-a4b-it"
     #openrouter models: nvidia/nemotron-3.5-super-vl:free, mistralai/mistral-nemo, meta-llama/llama-3.1-8b-instruct
     #google models: gemma-4-26b-a4b-it
 
     user_prompt = "This is a test session. Try every available tool"
-    mcp_command = "docker build -f src/mcp/Dockerfile.stdio -t agent-smith-mcp:stdio ."
-    # URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+    mcp_command = "docker run --rm --init -i agent-smith-mcp:stdio python mcp_tools_mbpp.py"
+    URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 
-    URL = "https://openrouter.ai/api/v1" 
+    # URL = "https://api.groq.com/openai/v1" 
 
     with open("tools_definition.json", "r") as f: 
         TOOLS_SCHEMA = json.load(f)

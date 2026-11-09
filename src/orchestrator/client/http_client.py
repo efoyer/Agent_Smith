@@ -82,6 +82,7 @@ class HttpLLMClient:
                 tools=tools_schema
             )
             logger.info(raw_response)
+            self.first_try = False
         except APIError as e:
             self.error_logs.append(e)
             status = getattr(e, "status_code", None)
