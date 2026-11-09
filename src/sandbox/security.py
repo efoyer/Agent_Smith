@@ -308,7 +308,7 @@ class FilePolicy:
         if not self.active:
             return
         if event == "open" and not self.opening:
-            self.validate(args[0])
+            raise PermissionError("Use sandbox open() to access regular files safely.")
         elif event.startswith(("socket.", "subprocess.", "ctypes.", "winreg.")):
             raise PermissionError("Network and process access is disabled in the sandbox.")
         elif event in {"compile", "exec"}:

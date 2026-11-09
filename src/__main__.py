@@ -9,7 +9,7 @@ def main() -> None:
 
     log_dir_path = "agent_logs/"
     logging.basicConfig(
-        level=logging.INFO,
+        level=logging.DEBUG,
         format="%(asctime)s [%(levelname)s] %(message)s",
         handlers=[
             logging.FileHandler(f"{log_dir_path}agent_session_{datetime.datetime.now()}.log", mode="a"),  # 'a' pour append, 'w' pour écraser
@@ -22,7 +22,7 @@ def main() -> None:
     #google models: gemma-4-26b-a4b-it
 
     user_prompt = "This is a test session. Try every available tool"
-
+    mcp_command = "docker build -f src/mcp/Dockerfile.stdio -t agent-smith-mcp:stdio ."
     # URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 
     URL = "https://openrouter.ai/api/v1" 
@@ -32,7 +32,7 @@ def main() -> None:
 
     orch = Orchestrator()
 
-    print(orch.run(Agent.swe_bench, model, user_prompt, TOOLS_SCHEMA, AVAILABLE_TOOLS, URL, max_iter=50))
+    print(orch.run(Agent.swe_bench, model, user_prompt, TOOLS_SCHEMA, AVAILABLE_TOOLS, URL, mcp_command, max_iter=50))
 
 if __name__ == "__main__":
     main()

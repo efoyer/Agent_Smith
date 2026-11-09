@@ -1,8 +1,9 @@
 from orchestrator.client import HttpLLMClient, KeyManager, ToolCallError, RateLimitError
 from model import StepMetrics, SolutionOutput, SandboxConfig
-from sandbox import run_in_sandbox
+from sandbox import SandboxSession
 from textwrap import dedent
 from enum import Enum
+from AVAILABLE_TOOLS import build_session_tools
 import dataclasses
 import logging
 import time
@@ -88,6 +89,7 @@ class Orchestrator:
             tools_schema: list,
             available_tools: dict,
             URL: str,
+            mcp_command: str,
             max_iter: int = 5,
             config_file_path: str = "config.json"
             ) -> SolutionOutput | None:
@@ -99,13 +101,10 @@ class Orchestrator:
                 provider = json.load(f).get(URL, "")
         except FileNotFoundError or PermissionError as e:
             raise e
-
-        if not api_key:
-            raise cur_key_man.NoAPIKeysProvided
+        key_manager = KeyManager(provider=provider)
         sbconfig = SandboxConfig()
         with SandboxSession(sbconfig, mcp_command=mcp_command) as session:
-            # Keep the run() arguments for existing callers, but derive the
-            # effective schema and registry from this session's capabilities.
+
             tools_schema, available_tools = build_session_tools(session.client)
             full_system_prompt = self.system_prompt + "\n\n" + session.manual
             messages = [
@@ -307,29 +306,29 @@ class Orchestrator:
         )
         logger.info(solution)
 
-            if not metric_logs:
-                raise RuntimeError("No successful LLM calls were made")
-            if not code:
-                logger.debug(messages)
-                raise RuntimeError(f"Ran out of iterations (max_iter: {max_iter})")
+        if not metric_logs:
+            raise RuntimeError("No successful LLM calls were made")
+        if not code:
+            logger.debug(messages)
+            raise RuntimeError(f"Ran out of iterations (max_iter: {max_iter})")
 
-            total_time = time.perf_counter() - start_time
-            last_output = metric_logs[-1].llm_output
-            logger.debug(last_output)
+        total_time = time.perf_counter() - start_time
+        last_output = metric_logs[-1].llm_output
+        logger.debug(last_output)
 
-            solution = SolutionOutput(
-                task_id="",
-                benchmark="mbpp",
-                success=solved,
-                solution=code,
-                iterations=len(metric_logs),
-                total_requests=sum(1 + s.retries for s in metric_logs),
-                total_input_tokens=sum(s.input_tokens for s in metric_logs),
-                total_output_tokens=sum(s.output_tokens for s in metric_logs),
-                total_time_seconds=total_time,
-                steps=metric_logs,
-                system_prompt=full_system_prompt,
-                error=None if solved else "No valid <final_answer> produced",
-            )
+        solution = SolutionOutput(
+            task_id="",
+            benchmark="mbpp",
+            success=solved,
+            solution=code,
+            iterations=len(metric_logs),
+            total_requests=sum(1 + s.retries for s in metric_logs),
+            total_input_tokens=sum(s.input_tokens for s in metric_logs),
+            total_output_tokens=sum(s.output_tokens for s in metric_logs),
+            total_time_seconds=total_time,
+            steps=metric_logs,
+            system_prompt=full_system_prompt,
+            error=None if solved else "No valid <final_answer> produced",
+        )
 
-            return solution
+        return solution

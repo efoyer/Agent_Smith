@@ -175,8 +175,10 @@ complète de sécurité.
   l'ouverture. Un lien résolu à l'extérieur est refusé dès la validation.
   Les descripteurs numériques, les openers personnalisés, les fichiers spéciaux
   et les FIFO sont refusés. Seuls les fichiers ordinaires sont ouverts.
-- **Le hook d'audit** ajoute des contrôles sur les ouvertures indirectes
-  (`io.open`, par exemple), les sockets, les sous-processus et l'exécution
+- **Le hook d'audit** refuse les ouvertures indirectes (`io.open` et
+  `pathlib.Path.open`, par exemple) : utiliser le `open()` de la sandbox,
+  qui contrôle aussi les fichiers spéciaux et les courses aux symlinks.
+  Il contrôle également les sockets, les sous-processus et l'exécution
   dynamique. Le remplacement des fonctions principales de `socket` constitue
   une couche supplémentaire. Ces modifications restent dans le worker.
 
@@ -251,6 +253,51 @@ L'environnement transmis au serveur stdio contient `PATH`, `LANG`, `LC_ALL` et
 `TESTBED_PATH` lorsqu'ils sont définis, ainsi que les variables usuelles choisies
 par le SDK MCP (par exemple `HOME`). Il ne reçoit pas l'ensemble des variables
 d'API de l'agent. `TESTBED_PATH` configure le dépôt vu par les outils SWE-bench.
+Les variables de connexion Docker (`DOCKER_HOST`, `DOCKER_CONTEXT`,
+`DOCKER_CONFIG`, `DOCKER_TLS_VERIFY`, `DOCKER_CERT_PATH`, `XDG_RUNTIME_DIR`)
+sont aussi transmises pour les serveurs démarrés via `docker run`, notamment
+avec un démon rootless.
+
+## Serveurs dans Docker
+
+Construire les deux images **depuis la racine du dépôt**, avec Docker démarré :
+
+```sh
+docker build -f src/mcp/Dockerfile.stdio -t agent-smith-mcp:stdio .
+docker build -f src/mcp/Dockerfile.http -t agent-smith-mcp:http .
+```
+
+Les images utilisent Python 3.10 et installent le SDK MCP et pytest avec uv.
+Elles démarrent les outils SWE-bench par défaut. Pour MBPP en stdio :
+
+```sh
+uv run sandbox --mcp-stdio "docker run --rm --init -i agent-smith-mcp:stdio python mcp_tools_mbpp.py" --code "print(run_tests('def f(): return 42', ['assert f() == 42']))"
+```
+
+`-i` garde stdin ouvert ; ne pas ajouter `-t`, qui perturbe le protocole MCP.
+Pour SWE-bench en HTTP, monter le dépôt à examiner dans `/testbed` :
+
+```sh
+docker run --rm --init -d --name smith-mcp-http -p 127.0.0.1:8000:8000 --mount type=bind,src=/absolute/path/to/task-repo,dst=/testbed agent-smith-mcp:http
+uv run sandbox --mcp-server http://127.0.0.1:8000/mcp
+docker stop smith-mcp-http
+```
+
+Le dépôt monté doit être celui de la tâche. Les dépendances spécifiques à une
+tâche SWE-bench ne sont pas incluses dans ces images génériques : utiliser
+l'environnement fourni par la tâche pour son évaluation. Ces exemples ne
+remplacent pas la gestion du cycle de vie des conteneurs par l'agent SWE-bench.
+`--rm` supprime un conteneur lorsqu'il s'arrête ; arrêter explicitement tout
+conteneur HTTP lancé en arrière-plan après utilisation.
+
+Tests réels des quatre combinaisons (MBPP/SWE-bench × stdio/HTTP), après build :
+
+```sh
+RUN_DOCKER_TESTS=1 uv run python -m unittest sandbox.test_docker -v
+```
+
+Ces tests utilisent des conteneurs temporaires avec nettoyage explicite,
+vérifient appels d'outils, ressources, prompts et récupération d'un patch Git.
 
 Depuis l'agent :
 
@@ -346,7 +393,7 @@ Si l'environnement est déjà installé, depuis la racine du dépôt :
 PYTHONPATH=src .venv/bin/python -m unittest sandbox.test_sandbox -v
 ```
 
-Le dossier local `src/mcp` contient le Dockerfile, pas le SDK Python MCP.
+Le dossier local `src/mcp` contient les Dockerfiles, pas le SDK Python MCP.
 Avec un interpréteur sans le SDK, il peut néanmoins être détecté comme un
 namespace `mcp` : sa présence ne garantit pas que `ClientSession` soit importable.
 Les tests vérifient les imports du SDK et ignorent les huit tests MCP s'il est

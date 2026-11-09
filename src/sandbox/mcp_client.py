@@ -33,6 +33,14 @@ MCP_HELPERS = {
 }
 
 
+def _error_detail(exc):
+    """Preserve the useful transport error hidden in SDK exception groups."""
+    nested = getattr(exc, "exceptions", None)
+    if nested:
+        return "; ".join(_error_detail(item) for item in nested)
+    return f"{type(exc).__name__}: {exc}"
+
+
 class MCPClient:
     """A dedicated asyncio loop, closed in the same task as its transports.
 
@@ -85,7 +93,10 @@ class MCPClient:
                     # TESTBED_PATH configure les serveurs. Les secrets API de
                     # l'agent ne sont pas transmis au serveur stdio
                     env = {key: os.environ[key] for key in
-                           ("PATH", "LANG", "LC_ALL", "TESTBED_PATH") if key in os.environ}
+                           ("PATH", "LANG", "LC_ALL", "TESTBED_PATH",
+                            "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG",
+                            "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH", "XDG_RUNTIME_DIR")
+                           if key in os.environ}
                     params = StdioServerParameters(command=parts[0], args=parts[1:], env=env)
                     streams = await stack.enter_async_context(stdio_client(params))
                 else:
@@ -129,7 +140,7 @@ class MCPClient:
             raise TimeoutError("MCP connection timed out after 30 seconds.")
         if self._error is not None:
             self.stop()
-            raise RuntimeError(f"MCP connection failed: {self._error}")
+            raise RuntimeError(f"MCP connection failed: {_error_detail(self._error)}")
 
     def _submit(self, coroutine):
         if self.session is None or self.loop is None or not self.thread.is_alive():
