@@ -104,6 +104,8 @@ def solve_swebench(task, model_name, provider_url):
             "docker", "exec", "-i", "-e", "TESTBED_PATH=/testbed",
             container, python, "/tmp/agent-smith-tools.py",
         ])
+    except Exception as e:
+        print(e)
     finally:
         cleanup = subprocess.run(["docker", "rm", "-f", container],
                                  stdout=sys.stderr, timeout=20)
