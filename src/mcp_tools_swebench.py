@@ -253,7 +253,7 @@ def run_command(command: str, workdir: str) -> str:
 def run_tests() -> str:
     """Execute the evaluation script."""
     path = _resolve_path(".")
-    command = "pytest"
+    command = "eval_script"
     try:
         run = subprocess.run(args=command,
                              shell=True,
@@ -287,18 +287,21 @@ def get_patch() -> str:
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--transport",
-        choices=["stdio", "streamable-http"],
-        default="stdio",
-    )
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8000)
-    args = parser.parse_args()
-    mcp.settings.host = args.host
-    mcp.settings.port = args.port
-    mcp.run(transport=args.transport)
+    try:
+        parser = argparse.ArgumentParser()
+        parser.add_argument(
+            "--transport",
+            choices=["stdio", "streamable-http"],
+            default="stdio",
+        )
+        parser.add_argument("--host", default="127.0.0.1")
+        parser.add_argument("--port", type=int, default=8000)
+        args = parser.parse_args()
+        mcp.settings.host = args.host
+        mcp.settings.port = args.port
+        mcp.run(transport=args.transport)
+    except Exception as e:
+        raise Exception(e)
 
 
 if __name__ == "__main__":
