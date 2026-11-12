@@ -13,8 +13,8 @@ logging.basicConfig(
     level=logging.DEBUG,
     format="%(asctime)s [%(levelname)s] %(message)s",
     handlers=[
-        logging.FileHandler(f"{log_dir_path}agent_session_{datetime.datetime.now()}.log", mode="a"),  # 'a' pour append, 'w' pour écraser
-        logging.StreamHandler(sys.stdout)                  # Pour afficher dans le terminal
+        logging.FileHandler(f"{log_dir_path}agent_session_{datetime.datetime.now()}.log", mode="a"),
+        logging.StreamHandler(sys.stdout)
     ]
 )
 

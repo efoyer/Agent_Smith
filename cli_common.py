@@ -65,7 +65,8 @@ def run_task(task, model_name, provider_url, agent, command, max_iter, max_input
         config_file_path=str(ROOT / "config.json"),
         max_iter=max_iter,
         max_input_tokens=max_input_tokens,
-        max_output_tokens=max_output_tokens
+        max_output_tokens=max_output_tokens,
+        timeout=timeout
     )
     if result is None:
         raise RuntimeError("The agent returned no result.")
