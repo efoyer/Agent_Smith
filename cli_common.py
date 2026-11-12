@@ -86,32 +86,78 @@ def solve_swebench(task, model_name, provider_url):
     """Run our MCP server inside the image supplied with the task."""
     container = "agent-smith-" + uuid.uuid4().hex
 
-    def docker(*args):
-        subprocess.run(["docker", *args], check=True, stdout=sys.stderr)
+    def docker(*args, input=None):
+        subprocess.run(
+            ["docker", *args],
+            input=input,
+            check=True,
+            stdout=sys.stderr,
+        )
 
-    docker("create", "--name", container, "--workdir", "/testbed",
-           "--entrypoint", "sleep", task.docker_image, "infinity")
+    def write_container_file(path, content):
+        docker(
+            "exec", "-i", container,
+            "python3", "-c",
+            "import pathlib, sys; "
+            "pathlib.Path(sys.argv[1]).write_bytes(sys.stdin.buffer.read())",
+            path,
+            input=content,
+        )
+
+    docker(
+        "create",
+        "--name", container,
+        "--workdir", "/testbed",
+        "--entrypoint", "sleep",
+        task.docker_image,
+        "infinity",
+    )
+
     try:
         docker("start", container)
-        docker("exec", container, "python3", "-m", "venv", "/tmp/agent-smith-mcp")
-        python = "/tmp/agent-smith-mcp/bin/python"
-        docker("exec", container, python, "-m", "pip", "install", "mcp<2")
-        docker("cp", str(ROOT / "src/mcp_tools_swebench.py"),
-               f"{container}:/tmp/agent-smith-tools.py")
-        with tempfile.TemporaryDirectory() as directory:
-            script = Path(directory) / "eval.sh"
-            script.write_text(task.eval_script, encoding="utf-8")
-            docker("cp", str(script), f"{container}:/tmp/agent-smith-eval.sh")
-        return run_task(task, model_name, provider_url, Agent.swe_bench, [
-            "docker", "exec", "-i", "-e", "TESTBED_PATH=/testbed",
-            container, python, "/tmp/agent-smith-tools.py",],
-            max_iter=30, max_input_tokens=300000, max_output_tokens=10000,
-            timeout=900
+        docker(
+            "exec", container,
+            "python3", "-m", "venv",
+            "/tmp/agent-smith-mcp",
         )
-    except Exception as e:
-        print(e)
+        python = "/tmp/agent-smith-mcp/bin/python"
+        docker(
+            "exec", container,
+            python, "-m", "pip", "install", "mcp<2",
+        )
+        write_container_file(
+            "/tmp/agent-smith-tools.py",
+            (ROOT / "src/mcp_tools_swebench.py").read_bytes(),
+        )
+        write_container_file(
+            "/tmp/agent-smith-eval.sh",
+            task.eval_script.encode("utf-8"),
+        )
+        return run_task(
+            task,
+            model_name,
+            provider_url,
+            Agent.swe_bench,
+            [
+                "docker", "exec", "-i",
+                "-e", "TESTBED_PATH=/testbed",
+                container,
+                python,
+                "/tmp/agent-smith-tools.py",
+            ],
+            max_iter=30,
+            max_input_tokens=300000,
+            max_output_tokens=10000,
+            timeout=900,
+        )
     finally:
-        cleanup = subprocess.run(["docker", "rm", "-f", container],
-                                 stdout=sys.stderr, timeout=20)
+        cleanup = subprocess.run(
+            ["docker", "rm", "-f", container],
+            stdout=sys.stderr,
+            timeout=20,
+        )
         if cleanup.returncode:
-            print(f"Could not remove container {container}", file=sys.stderr)
+            print(
+                f"Could not remove container {container}",
+                file=sys.stderr,
+            )
