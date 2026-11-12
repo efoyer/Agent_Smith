@@ -8,12 +8,11 @@ import threading
 import _thread
 from dataclasses import dataclass, field
 from typing import List, Dict, Any
-import asyncio
+import traceback
 import logging
 import time
 import re
 import json
-import sys
 
 logger = logging.getLogger(__name__)
 
@@ -128,7 +127,7 @@ class Orchestrator:
             max_iter: int = 10,
             max_input_tokens: int = 10000,
             max_output_tokens: int = 5000,
-            timeout: float = 20.0,
+            timeout: float = 100.0,
             config_file_path: str = "config.json"
             ) -> SolutionOutput | None:
 
@@ -164,24 +163,10 @@ class Orchestrator:
 
                     for i in range(max_iter):
                         request_start = time.perf_counter_ns()
-                        try:
-                            turn = http_cli.generate(result.messages, tools_schema)
-                            if turn.input_tokens >= max_input_tokens:
-                                raise self.AgentLoopError(f"Max input tokens reach ({max_input_tokens}). Partial solution outputed.")
-                            if turn.output_tokens >= max_output_tokens:
-                                raise self.AgentLoopError(f"Max output tokens reach ({max_output_tokens}). Partial solution outputed.")
-                        except ToolCallError as e:
-                            logger.error(f"ERROR LOGS: {e}")
-                            if getattr(e, "raw_text", None):
-                                result.messages.append({"role": "assistant", "content": e.raw_text})
-                            result.messages.append({
-                                "role": "user",
-                                "content": (
-                                    f"Format Error: Your tool call was invalid ({e}).\n"
-                                    'Please re-try with valid JSON: <tool_call>{"name": "...", "arguments": {...}}</tool_call>'
-                                )
-                            })
-                            continue
+
+                        turn = http_cli.generate(result.messages, tools_schema)
+
+                        logger.info(turn)
 
                         request_time = (time.perf_counter_ns() - request_start) / 1000000
 
@@ -236,73 +221,78 @@ class Orchestrator:
 
                         step_outputs = []
                         for tc in turn.tool_calls:
-                            func = available_tools.get(tc.name)
-
+                            sandbox_res = {}
                             args = tc.arguments
-                            if isinstance(args, str):
-                                try:
-                                    args = json.loads(args)
-                                except Exception:
-                                    args = {"raw": args}
+                            if tc.success:
+                                func = available_tools.get(tc.name)
+                                if isinstance(args, str):
+                                    try:
+                                        args = json.loads(args)
+                                    except Exception:
+                                        args = {"raw": args}
 
-                            logger.info(f"run tool '{tc.name}' with args:\n{args}\n")
+                                logger.info(f"run tool '{tc.name}' with args:\n{args}\n")
 
-                            if tc.name in ["python_code", "run_python_code", "run_code"]:
-                                code_to_run = args.get("code", "") if isinstance(args, dict) else str(args)
-                            else:
-                                args_kwargs = ", ".join(f"{k}={repr(v)}" for k, v in args.items()) if isinstance(args, dict) else ""
-                                code_to_run = f"print({tc.name}({args_kwargs}))"
+                                if tc.name in ["python_code", "run_python_code", "run_code"]:
+                                    code_to_run = args.get("code", "") if isinstance(args, dict) else str(args)
+                                else:
+                                    args_kwargs = ", ".join(f"{k}={repr(v)}" for k, v in args.items()) if isinstance(args, dict) else ""
+                                    code_to_run = f"print({tc.name}({args_kwargs}))"
 
-                            if func:
-                                sandbox_res = session.run(code=code_to_run)
-                                logger.info(sandbox_res)
-                            else:
-                                sandbox_res = {"success": False, "error": f"Unknown {tc.name} tool", "output": ""}
+                                if func:
+                                    sandbox_res = session.run(code=code_to_run)
+                                    logger.info(sandbox_res)
+                                else:
+                                    sandbox_res = {"success": False, "error": f"Unknown {tc.name} tool", "output": ""}
 
-                            if isinstance(sandbox_res, dict):
                                 output = sandbox_res.get("output") or sandbox_res.get("error") or ""
-                            else:
-                                output = str(sandbox_res)
 
-                            step_outputs.append(output)
-                            current_step_metric.sandbox_output = "\n".join(step_outputs)
+                                step_outputs.append(output)
+                                current_step_metric.sandbox_output = "\n".join(step_outputs)
+                            else:
+                                output = f"Format Error: {tc.error_msg}. Please use valid JSON format."
 
                             toolcall_log = {
                                 "role": "tool",
                                 "tool_call_id": tc.id,
                                 "name": tc.name,
                                 "content": output,
-                                "success": tc.success,
-                                "error_msg": tc.error_msg
                             }
                             result.messages.append(toolcall_log)
                             result.tool_logs.append(output)
 
-                            if tc.name == "final_answer" and ("'success': True" in output or (isinstance(sandbox_res, dict) and sandbox_res.get("success"))):
+                            if tc.success and tc.name == "final_answer" and sandbox_res.get("success"):
+                                logging.info(f"{tc.name}: {tc.arguments}")
                                 result.solved = True
                                 if isinstance(args, dict):
                                     result.final_output = args.get("code") or args.get("solution") or args.get("answer") or str(args)
                                 else:
                                     result.final_output = str(args)
 
-                        logger.debug(result.metric_logs[-1])
+                        if turn.input_tokens >= max_input_tokens:
+                            raise self.AgentLoopError(f"Max input tokens reach ({turn.input_tokens} >= {max_input_tokens}). Partial solution outputed.")
+                        if turn.output_tokens >= max_output_tokens:
+                            raise self.AgentLoopError(f"Max output tokens reach ({turn.output_tokens} >= {max_output_tokens}). Partial solution outputed.")
 
                         if result.solved:
                             break
+
+                        if i == max_iter - 1:
+                            raise self.AgentLoopError(f"Max iter reached ({max_iter}). Partial solution outputted.")
 
         except Exception as e:
             if isinstance(e, TimeoutError):
                 error = self.AgentLoopError(f"Timeout reached ({timeout}s). Partial solution will be outputted.")
             else:
                 error = e
-            logger.error(f"Agent loop stopped due to error: {error}")
+            logger.error(f"Agent loop stopped due to error: {traceback.format_exc()}")
 
         finally:
             solution = self.generate_output(
                             start_time=start_time,
                             metric_logs=result.metric_logs,
                             code=result.final_output,
-                            solved=solved,
+                            solved=result.solved,
                             system_prompt=full_system_prompt,
                             error=error,
                             agent=agent
@@ -334,5 +324,4 @@ class Orchestrator:
             system_prompt=system_prompt,
             error=str(error) if error else None,
         )
-        logger.info(solution)
         return solution
