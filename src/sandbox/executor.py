@@ -75,8 +75,8 @@ def _sandbox_worker(config, conn, tool_names, manual):
         disable_network()
         sys.addaudithook(policy.audit)
 
-        def final_answer(value):
-            answer = str(value)
+        def final_answer(code):
+            answer = str(code)
             if len(answer) > MAX_FINAL_CHARS:
                 raise ValueError("final_answer exceeds 128000 characters.")
             raise FinalAnswerException(answer)

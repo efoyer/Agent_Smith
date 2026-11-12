@@ -53,68 +53,95 @@ class HttpLLMClient:
         self.base_url = base_url
         self.key_manager = key_manager
         self.api_key = self.key_manager.get_key()
-        self.client = OpenAI(base_url=base_url, api_key=self.api_key)
+        self.client = OpenAI(base_url=base_url, api_key=self.api_key, max_retries=0)
         self.model = model
         self.supports_native_tools = True
         self.first_try = True
         self.error_logs = []
 
     def _rotate_key(self, cooldown: int = 30):
-        """Met la clé actuelle en cooldown et recrée le client avec une nouvelle clé."""
         self.key_manager.cd_key(self.api_key, cooldown)
         self.api_key = self.key_manager.get_key()
-        self.client = OpenAI(base_url=self.base_url, api_key=self.api_key)
+        self.client = OpenAI(base_url=self.base_url, api_key=self.api_key, max_retries=0)
+
+    def _extract_failed_generation(self, e: APIError) -> AgentTurn | None:
+        """Récupère le tool_call caché dans l'erreur 400 de Groq (en mode natif OU fallback)."""
+        failed_gen = ""
+        body = getattr(e, "body", None)
+        if isinstance(body, dict):
+            failed_gen = body.get("error", {}).get("failed_generation", "") or body.get("failed_generation", "")
+
+        if failed_gen:
+            logger.warning(f"Intercepted 'failed_generation' from 400 error:\n{failed_gen}")
+            clean_text, parsed_calls = self._text_tool_call_helper(failed_gen)
+            if parsed_calls:
+                return AgentTurn(
+                    input_tokens=0,
+                    output_tokens=0,
+                    text=clean_text,
+                    tool_calls=parsed_calls,
+                    retries=0
+                )
+        return None
 
     def generate(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
-        """Tries native tool calling, falling back to XML/JSON prompt injection if unsupported."""
-        if self.supports_native_tools:
+        """Gère les appels natifs, le fallback et intercepte les erreurs 400/429 pour les DEUX modes."""
+        for attempt in range(3):
             try:
-                return self._call_native_tools(messages, tools_schema)
-            except APIError as e:
-                status = getattr(e, "status_code", None)
-                if status in (400, 404) and self.first_try:
-                    logger.warning(f"Current model '{self.model}' does not support native tool_calls ({status}). Falling back to tool injection!")
-                    self.supports_native_tools = False
-                    self.first_try = False
-                elif status in (402, 429, 500, 502, 503):
-                    logger.warning(f"API Error {status}. Rotating key and retrying native call...")
-                    self._rotate_key(30)
+                if self.supports_native_tools:
                     return self._call_native_tools(messages, tools_schema)
                 else:
-                    raise e
+                    return self._call_prompt_fallback(messages, tools_schema)
 
-        return self._call_prompt_fallback(messages, tools_schema)
+            except APIError as e:
+                self.error_logs.append(e)
+                status = getattr(e, "status_code", None)
+
+                if status == 400:
+                    recovered_turn = self._extract_failed_generation(e)
+                    if recovered_turn:
+                        return recovered_turn
+
+                if status in (400, 404) and self.supports_native_tools:
+                    logger.warning(f"Native tools failed ({status}: {e}). Switching to prompt fallback!")
+                    self.supports_native_tools = False
+                    self.first_try = False
+                    continue
+
+                if status == 400 and not self.supports_native_tools and "called a tool" in str(e).lower():
+                    logger.warning("Model forced a native tool call during fallback. Re-enabling native tools!")
+                    self.supports_native_tools = True
+                    continue
+
+                if status in (402, 429, 500, 502, 503):
+                    logger.warning(f"API Error {status}. Rotating key immediately (attempt {attempt + 1}/3)...")
+                    self._rotate_key(30)
+                    continue
+
+                if status == 401:
+                    raise WrongConfigError()
+
+                raise e
+
+        raise RateLimitError("All retry attempts exhausted across available API keys.")
 
     def _call_native_tools(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
         """Mode A: Standard API Tools."""
-        try:
-            raw_response = self.client.chat.completions.with_raw_response.create(
-                model=self.model,
-                messages=messages,
-                tools=tools_schema
-            )
-            logger.info(raw_response)
-            self.first_try = False
-        except APIError as e:
-            self.error_logs.append(e)
-            status = getattr(e, "status_code", None)
-            # Si c'est le 1er essai et erreur 400/404, on laisse remonter à generate() pour activer le fallback !
-            if status in (400, 404) and self.first_try:
-                raise e
-            elif status == 401:
-                logger.warning(f"Error {status}: {e}")
-                raise WrongConfigError()
-            elif status in (402, 429):
-                logger.warning(f"Error {status}: {e}")
-                raise RateLimitError()
-            else:
-                raise e
+
+        raw_response = self.client.chat.completions.with_raw_response.create(
+            model=self.model,
+            messages=messages,
+            tools=tools_schema
+        )
+        logger.info(raw_response)
 
         response = raw_response.parse()
         usage = response.usage
         input_tokens = usage.prompt_tokens if usage else 0
         output_tokens = usage.completion_tokens if usage else 0
         msg = response.choices[0].message
+
+        logger.debug(f"RAW API MSG -> content: {repr(msg.content)} | tool_calls: {msg.tool_calls}")
 
         parsed_calls = []
         if msg.tool_calls:
@@ -142,16 +169,26 @@ class HttpLLMClient:
         if msg.content:
             parsed_text, extracted_tool_calls = self._text_tool_call_helper(msg.content)
         if extracted_tool_calls:
-            # Si le modèle a écrit <tool_call> dans content au lieu d'utiliser msg.tool_calls,
-            # on bascule automatiquement en mode fallback pour les tours suivants !
             if not msg.tool_calls:
                 self.supports_native_tools = False
             parsed_calls.extend(extracted_tool_calls)
 
+
+        final_text = parsed_text if parsed_text is not None else (msg.content or "")
+        reasoning = getattr(msg, "reasoning", None) or getattr(msg, "reasoning_content", None) or ""
+        if output_tokens > 10 and not parsed_calls and len(final_text.strip()) <= 5 and not reasoning:
+            logger.warning(
+                f"Provider swallowed native tool call on '{self.model}' "
+                f"(output_tokens={output_tokens}, content={repr(msg.content)}). "
+                "Switching to prompt fallback!"
+            )
+            self.supports_native_tools = False
+            return self._call_prompt_fallback(messages, tools_schema)
+
         return AgentTurn(
             input_tokens=input_tokens,
             output_tokens=output_tokens,
-            text=parsed_text if parsed_text is not None else msg.content,
+            text=final_text,
             tool_calls=parsed_calls,
             retries=int(raw_response.http_response.request.headers.get("x-stainless-retry-count", 0))
         )
@@ -163,7 +200,8 @@ class HttpLLMClient:
         try:
             raw_response = self.client.chat.completions.with_raw_response.create(
                 model=self.model,
-                messages=fallback_messages
+                messages=fallback_messages,
+                stop=["</tool_call>", "</function>", "</invoke>"]
             )
             logger.info(raw_response)
         except APIError as e:
@@ -183,7 +221,6 @@ class HttpLLMClient:
         output_tokens = usage.completion_tokens if usage else 0
         raw_text = response.choices[0].message.content or ""
 
-        # Correction : Initialisation par défaut si raw_text est vide
         clean_text = ""
         parsed_calls: List[ToolCall] = []
         if raw_text:
@@ -198,78 +235,121 @@ class HttpLLMClient:
         )
 
     def _text_tool_call_helper(self, raw_text: str) -> tuple[str, List[ToolCall]]:
-        # Correction : Initialiser error_msg dès le départ
-        default_error_msg = ""
-        tool_blocks = re.findall(r"<tool_call>(.*?)</tool_call>", raw_text, re.DOTALL)
-        
-        if not tool_blocks and "<tool_call>" in raw_text:
-            truncated = raw_text.split("<tool_call>", 1)[1]
-            tool_blocks = [truncated]
-            default_error_msg = "Toolcall tags were not closed."
+        parsed_calls: List[ToolCall] = []
+        clean_text = raw_text
 
-        clean_text = re.sub(r"<tool_call>.*?</tool_call>", "", raw_text, flags=re.DOTALL).strip()
+        decoder = json.JSONDecoder(strict=False)
+        idx = 0
+        spans_to_remove = []
 
-        # Correction : Chercher <invoke> UNIQUEMENT si aucun <tool_call> n'a été trouvé !
-        if not tool_blocks:
-            tool_blocks = re.findall(r"<invoke>(.*?)</invoke>", raw_text, re.DOTALL)
-            if not tool_blocks and "<invoke>" in raw_text:
-                truncated = raw_text.split("<invoke>", 1)[1]
-                tool_blocks = [truncated]
-                default_error_msg = "Invoke tags were not closed."
-            clean_text = re.sub(r"<invoke>.*?</invoke>", "", raw_text, flags=re.DOTALL).strip()
+        while idx < len(raw_text):
+            brace_pos = raw_text.find("{", idx)
+            if brace_pos == -1:
+                break
+            try:
+                obj, end_pos = decoder.raw_decode(raw_text, brace_pos)
+                if isinstance(obj, dict) and ("name" in obj or "function" in obj):
+                    if "function" in obj and isinstance(obj["function"], dict):
+                        obj = obj["function"]
+                    
+                    func_name = str(obj.get("name", "")).strip()
+                    args = obj.get("arguments") or obj.get("parameters") or {}
+                    if isinstance(args, str):
+                        try:
+                            args = json.loads(args)
+                        except Exception:
+                            args = {"raw": args}
 
-        parsed_calls = []
-        for block in tool_blocks:
-            block_content = block.strip()
-            data = None
-            error_msg = default_error_msg
+                    if func_name:
+                        parsed_calls.append(ToolCall(
+                            id=f"call_{uuid.uuid4().hex[:8]}",
+                            name=func_name,
+                            arguments=args,
+                            success=True,
+                            error_msg=""
+                        ))
+                        spans_to_remove.append((brace_pos, end_pos))
+                idx = end_pos
+            except json.JSONDecodeError:
+                idx = brace_pos + 1
 
-            # Handle XML-style tools, e.g. <tool_name>run_tests</tool_name>
-            xml_name = re.search(r"<tool_name>(.*?)</tool_name>", block_content) or re.search(r"<name>(.*?)</name>", block_content)
-            if xml_name:
+        if parsed_calls:
+            for start, end in reversed(spans_to_remove):
+                clean_text = clean_text[:start] + clean_text[end:]
+            clean_text = re.sub(r"</?(?:tool_call|invoke|function)[^>]*>", "", clean_text)
+            clean_text = clean_text.replace("[TOOL_CALLS]", "").strip(" []\n\t;,")
+
+            if len(parsed_calls) > 1 and any(c.name == "final_answer" for c in parsed_calls):
+                non_final = [c for c in parsed_calls if c.name != "final_answer"]
+                if non_final:
+                    parsed_calls = non_final
+
+            return clean_text, parsed_calls
+
+        llama_pattern = re.compile(
+            r"[<(]function=([a-zA-Z0-9_]+)[>)\s](.*?)(?:</function>|$)",
+            re.DOTALL
+        )
+        llama_matches = llama_pattern.findall(raw_text)
+        if llama_matches:
+            clean_text = llama_pattern.sub("", raw_text).strip()
+            for func_name, body in llama_matches:
+                func_name = func_name.strip()
+                body = body.strip().lstrip(">").rstrip(")>").strip()
+                args = {}
+                if "=" in body:
+                    attr_matches = re.findall(
+                        r'([a-zA-Z_]\w*)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|\'((?:[^\'\\]|\\.)*)\'|([^\s,)>]+))',
+                        body
+                    )
+                    for key, val_dq, val_sq, val_raw in attr_matches:
+                        val = val_dq or val_sq or val_raw
+                        args[key] = val.replace("\\'", "'").replace('\\"', '"')
+
                 parsed_calls.append(ToolCall(
                     id=f"call_{uuid.uuid4().hex[:8]}",
-                    name=xml_name.group(1).strip(),
-                    arguments={},
+                    name=func_name,
+                    arguments=args,
                     success=True,
                     error_msg=""
                 ))
-                continue
+            if len(parsed_calls) > 1 and any(c.name == "final_answer" for c in parsed_calls):
+                non_final = [c for c in parsed_calls if c.name != "final_answer"]
+                if non_final:
+                    parsed_calls = non_final
+            return clean_text, parsed_calls
 
-            # Handle JSON format
-            if "{" in block_content and "}" in block_content:
-                j_str = block_content[block_content.find("{"):block_content.rfind("}") + 1]
-                try:
-                    data = json.loads(j_str)
-                except Exception:
-                    fixed = re.compile(r"([{,\s])([a-zA-Z_]\w*)\s*:").sub(
-                        lambda m: f'{m.group(1)}"{m.group(2)}":', j_str
-                    )
-                    fixed = re.compile(r'"(\w+):\s*([^"}]+)"').sub(
-                        lambda m: f'"{m.group(1)}": "{m.group(2).strip()}"', fixed
-                    )
-                    try:
-                        data = json.loads(fixed)
-                    except Exception as e:
-                        error_msg = str(e)
+        return clean_text, []
 
-            if data and isinstance(data, dict) and "name" in data:
-                parsed_calls.append(ToolCall(
-                    id=f"call_{uuid.uuid4().hex[:8]}",
-                    name=data["name"],
-                    arguments=data.get("arguments", {}),
-                    success=True,
-                    error_msg=error_msg
-                ))
-            elif block_content:
-                error_msg = error_msg or f"ToolCall ('{block_content[:100]}') was NOT a valid JSON or tool format"
-                parsed_calls.append(ToolCall(
-                    id=f"call_{uuid.uuid4().hex[:8]}",
-                    name="invalid_tool_call",
-                    arguments={},
-                    success=False,
-                    error_msg=error_msg
-                ))
-                logger.debug(f"invalid JSON. ERROR: '{error_msg}'")
+    def _convert_messages_for_fallback(self, messages: List[Dict], tools_schema: List[Dict]) -> List[Dict]:
+        """Translates message history and injects tool instructions for models lacking native support."""
+        tools_doc = json.dumps([t["function"] for t in tools_schema], indent=2, ensure_ascii=False)
+        tool_instructions = (
+            f"\n\n### AVAILABLE TOOLS ###\n{tools_doc}\n\n"
+            "To call a tool, reply ONLY with this XML tag containing valid JSON:\n"
+            "<tool_call>\n"
+            '{"name": "tool_name", "arguments": {"arg1": "val1"}}\n'
+            "</tool_call>\n\n"
+            "If the tool takes NO arguments, use an empty dictionary:\n"
+            "<tool_call>\n"
+            '{"name": "run_tests", "arguments": {}}\n'
+            "</tool_call>\n\n"
+            "CRITICAL: Do NOT wrap <tool_call> inside markdown code fences (like ```python). Only use valid JSON inside <tool_call>."
+        )
 
-        return clean_text, parsed_calls
+        converted = []
+        for i, m in enumerate(messages):
+            if i == 0 and m["role"] == "system":
+                converted.append({"role": "system", "content": m["content"] + tool_instructions})
+            elif m["role"] == "tool":
+                tool_name = m.get("name", "tool")
+                converted.append({"role": "user", "content": f"[tool result {tool_name}]:\n{m['content']}"})
+            elif m["role"] == "assistant" and "tool_calls" in m and m["tool_calls"]:
+                calls_str = "\n".join([
+                    f"<tool_call>\n{json.dumps({'name': c['function']['name'], 'arguments': json.loads(c['function']['arguments']) if isinstance(c['function']['arguments'], str) else c['function']['arguments']}, indent=2)}\n</tool_call>"
+                    for c in m["tool_calls"]
+                ])
+                converted.append({"role": "assistant", "content": calls_str})
+            else:
+                converted.append({"role": m["role"], "content": m.get("content", "")})
+        return converted

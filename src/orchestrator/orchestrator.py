@@ -72,50 +72,30 @@ class Orchestrator:
                 raise TimeoutError(f"Timeout de {self.timeout}s atteint.")
 
     def __init__(self) -> None:
-        self.default_system_prompt: str = dedent("""\
-            You are an autonomous Python software engineering agent.
-            Your objective is to solve the given programming problem cleanly and correctly.
+        self.default_system_prompt = """Autonomous Python engineering agent. Solve the task correctly.
+            - Use tools to inspect, implement, and test.
+            - Diagnose failures and iterate until successful.
+            - Use only stdlib and authorized dependencies.
+            - Create ./output if absent; save generated files there.
+            - Submit via final_answer tool ONLY. No other final output."""
 
-            ### WORKFLOW RULES:
-            1. Tool Usage: Always use your available tools to inspect the environment, write scripts, and run tests before finalizing.
-            2. Error Handling: If execution fails or an error is raised, inspect the full traceback, diagnose the root cause, and iterate until the code passes.
-            3. Dependencies: Strictly use the Python standard library and explicitly authorized modules. Do not install or import external packages unless specified.
+        self.mbpp_system_prompt = dedent("""\
+            You are an autonomous MBPP Python coding agent.
+            RULES:
+            1. NEVER output code directly as plain text. Every response MUST be a tool call.
+            2. Match exact function names, parameter order, and return types from the assertions.
+            3. Use Python stdlib only; include all necessary imports at the top.
+            4. First, call your testing tool (`run_tests` or `run_python_code`) to verify all assertions pass.
+            5. Once verified, you MUST call the `final_answer` tool with your raw Python code (no markdown backticks, no assertions, no explanations).""")
 
-            ### OUTPUT FORMAT (CRITICAL):
-            - If it does not already exist, create an 'output' folder where you will save your generated files.
-            - When you are ready to deliver your final solution, invoke the `final_answer` tool.
-            - ABSOLUTELY NO text, greetings, explanations, or conversational filler in the final answer.
-            - Do not add any prefix, suffix, or internal chain-of-thought commentary to your final submission.""")
-
-        self.mbpp_system_prompt: str = dedent("""\
-            You are an autonomous Python algorithmic coding agent evaluated on the MBPP benchmark.
-            Your objective is to write self-contained, functionally correct Python code that passes all assertion tests.
-
-            ### WORKFLOW RULES:
-            1. Exact Signatures: You MUST use the exact function name, parameter order, and return types implied by the prompt and test assertions.
-            2. Test-Driven Verification: Before finalizing, execute your implementation against all provided `assert` statements and edge cases (empty inputs, negative numbers, zeroes, duplicates).
-            3. Self-Contained Code: Include all necessary standard library imports (`math`, `re`, `collections`, `itertools`, etc.) at the top of your code. Do not use third-party libraries.
-
-            ### OUTPUT FORMAT (CRITICAL):
-            - If required by the workspace, save your script inside the 'output' folder.
-            - When all assertions pass, submit ONLY the raw, executable Python code via the `final_answer` tool.
-            - Do NOT wrap the code in markdown backticks (```python ... ```) unless specifically required by the parser.
-            - ABSOLUTELY NO text, explanations, `assert` test blocks, or conversational filler in the `final_answer` payload.""")
-
-        self.swe_bench_system_prompt: str = dedent("""\
-            You are an autonomous software engineering agent resolving a real-world GitHub issue in an existing Python repository (SWE-bench).
-            Your objective is to locate the root cause of the issue and apply a minimal, clean patch directly to the codebase.
-
-            ### WORKFLOW RULES:
-            1. Explore & Locate: Use search and file inspection tools to navigate the repository, understand the architecture, and locate the exact files and functions responsible for the issue.
-            2. Reproduce the Issue: Before modifying code, run the existing test suite or write a minimal reproduction script to confirm the bug or missing feature.
-            3. Minimal In-Place Edits: Modify the existing repository files directly. Keep your changes focused strictly on resolving the issue. Do not refactor unrelated code, alter formatting, or leave temporary debug files behind.
-            4. Verify & Prevent Regressions: Run the relevant unit tests (e.g., via `pytest` or `unittest`) to verify your fix works and does not break existing functionality. Clean up any temporary test scripts before finishing (`git status` should only show intended modifications).
-
-            ### OUTPUT FORMAT (CRITICAL):
-            - Do NOT create an 'output' folder for repository fixes; edit the tracked repository files in place.
-            - Once the tests pass and the working tree is clean of untracked files, call the `final_answer` tool (passing the final git diff or required completion signal).
-            - ABSOLUTELY NO greetings, explanations, or conversational filler in the final answer.""")
+        self.swe_bench_system_prompt = dedent("""\
+            You are an autonomous SWE-bench agent resolving a GitHub issue.
+            RULES:
+            1. NEVER reply with plain text solutions. Every response MUST invoke a tool.
+            2. Inspect the repository, locate the root cause, and reproduce the bug first.
+            3. Apply a minimal in-place fix to tracked files only (never create `./output`).
+            4. Run unit tests to verify the fix and ensure zero regressions. Remove any temporary files.
+            5. To finish, you MUST call the `final_answer` tool with the final git diff.""")
 
 
     def run(self,
@@ -160,6 +140,7 @@ class Orchestrator:
                     ]
 
                     http_cli = HttpLLMClient(URL, key_manager, model_name)
+                    last_input_tokens = 0
 
                     for i in range(max_iter):
                         request_start = time.perf_counter_ns()
@@ -189,25 +170,26 @@ class Orchestrator:
                                 result.messages.append({
                                     "role": "user",
                                     "content": (
-                                        "You did not call any tools. If you need to inspect files, run tests or commands, use:\n"
-                                        '<tool_call>{"name": "tool_name", "arguments": {...}}</tool_call>\n'
-                                        "When you are ready with the final solution, call final answer with the solution as argument."
+                                        "ERROR: You did not call any tool. Do NOT write plain text or raw code.\n"
+                                        "Reply ONLY with a valid tool call:\n"
+                                        '<tool_call>{"name": "run_tests", "arguments": {...}}</tool_call>\n'
+                                        "Or to submit your final code:\n"
+                                        '<tool_call>{"name": "final_answer", "arguments": {"code": "..."}}</tool_call>'
                                     )
                                 })
                             else:
                                 result.messages.append({
                                     "role": "user",
                                     "content": (
-                                        "You did not call any tools. If you need to inspect files, run tests, or execute commands, "
-                                        "please use the available native tool calling interface. When you are ready with the final "
-                                        "solution, provide your final answer directly."
+                                        "ERROR: You replied with plain text instead of calling a tool. "
+                                        "You MUST call `run_tests` to test your code, or call the `final_answer` tool "
+                                        "passing your Python code in the `code` argument."
                                     )
                                 })
-                            continue
 
                         current_step_metric = StepMetrics(
                             step=i + 1,
-                            input_tokens=turn.input_tokens,
+                            input_tokens= turn.input_tokens - last_input_tokens,
                             output_tokens=turn.output_tokens,
                             request_time_ms=request_time,
                             api_url=URL,
@@ -218,6 +200,8 @@ class Orchestrator:
                             retries=turn.retries
                         )
                         result.metric_logs.append(current_step_metric)
+
+                        last_input_tokens = current_step_metric.input_tokens
 
                         step_outputs = []
                         for tc in turn.tool_calls:
@@ -261,18 +245,34 @@ class Orchestrator:
                             result.messages.append(toolcall_log)
                             result.tool_logs.append(output)
 
-                            if tc.success and tc.name == "final_answer" and sandbox_res.get("success"):
-                                logging.info(f"{tc.name}: {tc.arguments}")
+                            if tc.name == "final_answer" and sandbox_res.get("success"):
                                 result.solved = True
                                 if isinstance(args, dict):
-                                    result.final_output = args.get("code") or args.get("solution") or args.get("answer") or str(args)
+                                    raw_code = args.get("code") or args.get("solution") or args.get("answer") or ""
                                 else:
-                                    result.final_output = str(args)
+                                    raw_code = str(args)
+                                raw_code = re.sub(r"^```(?:python)?\n|\n```$", "", raw_code.strip())
+                                result.final_output = raw_code
 
-                        if turn.input_tokens >= max_input_tokens:
-                            raise self.AgentLoopError(f"Max input tokens reach ({turn.input_tokens} >= {max_input_tokens}). Partial solution outputed.")
-                        if turn.output_tokens >= max_output_tokens:
-                            raise self.AgentLoopError(f"Max output tokens reach ({turn.output_tokens} >= {max_output_tokens}). Partial solution outputed.")
+                            already_used_in = sum(m.input_tokens for m in result.metric_logs)
+                            remaining_in_budget = max_input_tokens - already_used_in
+                            already_used_out = sum(m.output_tokens for m in result.metric_logs)
+                            remaining_out_budget = max_output_tokens - already_used_out
+    
+                            if turn.input_tokens >= remaining_in_budget:
+                                raise self.AgentLoopError(f"Max input tokens reached ({already_used_in + turn.input_tokens} >= {max_input_tokens}). Partial solution outputed.")
+                            if  turn.output_tokens >= remaining_out_budget or turn.output_tokens >= max_output_tokens:
+                                raise self.AgentLoopError(f"Max output tokens reached ({already_used_out + turn.output_tokens} >= {max_output_tokens}). Partial solution outputed.")
+
+                        already_used_in = sum(m.input_tokens for m in result.metric_logs)
+                        remaining_in_budget = max_input_tokens - already_used_in
+                        already_used_out = sum(m.output_tokens for m in result.metric_logs)
+                        remaining_out_budget = max_output_tokens - already_used_out
+
+                        if turn.input_tokens >= remaining_in_budget:
+                            raise self.AgentLoopError(f"Max input tokens reached ({already_used_in + turn.input_tokens} >= {max_input_tokens}). Partial solution outputed.")
+                        if  turn.output_tokens >= remaining_out_budget or turn.output_tokens >= max_output_tokens:
+                            raise self.AgentLoopError(f"Max output tokens reached ({already_used_out + turn.output_tokens} >= {max_output_tokens}). Partial solution outputed.")
 
                         if result.solved:
                             break
@@ -298,6 +298,7 @@ class Orchestrator:
                             agent=agent
                         )
 
+            logger.info(f"\n\n\n{solution}")
             return solution
 
     def generate_output(self, start_time: float,

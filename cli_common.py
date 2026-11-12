@@ -49,7 +49,7 @@ def parse_args():
     return args
 
 
-def run_task(task, model_name, provider_url, agent, command):
+def run_task(task, model_name, provider_url, agent, command, max_iter, max_input_tokens, max_output_tokens, timeout):
     result = Orchestrator().run(
         agent=agent,
         model_name=model_name,
@@ -60,12 +60,12 @@ def run_task(task, model_name, provider_url, agent, command):
                "bash /tmp/agent-smith-eval.sh in /testbed; "
                "submit final_answer(get_patch())." if agent == Agent.swe_bench else "")
         ),
-        tools_schema=TOOLS_SCHEMA,
-        available_tools=AVAILABLE_TOOLS,
         URL=provider_url,
         mcp_command=shlex.join(command),
-        max_iter=10 if agent == Agent.mbpp else 30,
         config_file_path=str(ROOT / "config.json"),
+        max_iter=max_iter,
+        max_input_tokens=max_input_tokens,
+        max_output_tokens=max_output_tokens
     )
     if result is None:
         raise RuntimeError("The agent returned no result.")
@@ -76,8 +76,10 @@ def run_task(task, model_name, provider_url, agent, command):
 
 def solve_mbpp(task, model_name, provider_url):
     return run_task(task, model_name, provider_url, Agent.mbpp, [
-        sys.executable, str(ROOT / "mcp_tools_mbpp.py"),
-    ])
+        sys.executable, str(ROOT / "mcp_tools_mbpp.py"),],
+        max_iter=10, max_input_tokens=6000, max_output_tokens=1500,
+        timeout=120
+    )
 
 
 def solve_swebench(task, model_name, provider_url):
@@ -102,8 +104,10 @@ def solve_swebench(task, model_name, provider_url):
             docker("cp", str(script), f"{container}:/tmp/agent-smith-eval.sh")
         return run_task(task, model_name, provider_url, Agent.swe_bench, [
             "docker", "exec", "-i", "-e", "TESTBED_PATH=/testbed",
-            container, python, "/tmp/agent-smith-tools.py",
-        ])
+            container, python, "/tmp/agent-smith-tools.py",],
+            max_iter=30, max_input_tokens=300000, max_output_tokens=10000,
+            timeout=900
+        )
     except Exception as e:
         print(e)
     finally:
