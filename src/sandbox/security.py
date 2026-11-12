@@ -81,7 +81,7 @@ class SecurityVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Name(self, node):
-        if node.id.startswith("_") and node.id != "__name__":
+        if node.id.startswith("_") and node.id not in {"__name__", "_"} :
             raise SecurityError(f"Name '{node.id}' is forbidden.")
 
 
