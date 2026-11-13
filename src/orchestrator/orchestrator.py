@@ -140,12 +140,13 @@ class Orchestrator:
                     ]
 
                     http_cli = HttpLLMClient(URL, key_manager, model_name)
-                    last_input_tokens = 0
+
+                    remaining_out_budget = max_output_tokens
 
                     for i in range(max_iter):
                         request_start = time.perf_counter_ns()
 
-                        turn = http_cli.generate(result.messages, tools_schema)
+                        turn = http_cli.generate(result.messages, tools_schema, remaining_out_budget)
 
                         logger.info(turn)
 
@@ -189,7 +190,7 @@ class Orchestrator:
 
                         current_step_metric = StepMetrics(
                             step=i + 1,
-                            input_tokens= turn.input_tokens - last_input_tokens,
+                            input_tokens= turn.input_tokens,
                             output_tokens=turn.output_tokens,
                             request_time_ms=request_time,
                             api_url=URL,
@@ -200,8 +201,6 @@ class Orchestrator:
                             retries=turn.retries
                         )
                         result.metric_logs.append(current_step_metric)
-
-                        last_input_tokens = current_step_metric.input_tokens
 
                         step_outputs = []
                         for tc in turn.tool_calls:
@@ -254,16 +253,6 @@ class Orchestrator:
                                 raw_code = re.sub(r"^```(?:python)?\n|\n```$", "", raw_code.strip())
                                 result.final_output = raw_code
 
-                            already_used_in = sum(m.input_tokens for m in result.metric_logs)
-                            remaining_in_budget = max_input_tokens - already_used_in
-                            already_used_out = sum(m.output_tokens for m in result.metric_logs)
-                            remaining_out_budget = max_output_tokens - already_used_out
-    
-                            if turn.input_tokens >= remaining_in_budget:
-                                raise self.AgentLoopError(f"Max input tokens reached ({already_used_in + turn.input_tokens} >= {max_input_tokens}). Partial solution outputed.")
-                            if  turn.output_tokens >= remaining_out_budget or turn.output_tokens >= max_output_tokens:
-                                raise self.AgentLoopError(f"Max output tokens reached ({already_used_out + turn.output_tokens} >= {max_output_tokens}). Partial solution outputed.")
-
                         already_used_in = sum(m.input_tokens for m in result.metric_logs)
                         remaining_in_budget = max_input_tokens - already_used_in
                         already_used_out = sum(m.output_tokens for m in result.metric_logs)
@@ -271,7 +260,9 @@ class Orchestrator:
 
                         if turn.input_tokens >= remaining_in_budget:
                             raise self.AgentLoopError(f"Max input tokens reached ({already_used_in + turn.input_tokens} >= {max_input_tokens}). Partial solution outputed.")
-                        if  turn.output_tokens >= remaining_out_budget or turn.output_tokens >= max_output_tokens:
+                        
+                        avg_out_tokens = sum(m.output_tokens for m in result.metric_logs) / len([m.output_tokens for m in result.metric_logs])
+                        if  remaining_out_budget < avg_out_tokens or remaining_out_budget <= 500:
                             raise self.AgentLoopError(f"Max output tokens reached ({already_used_out + turn.output_tokens} >= {max_output_tokens}). Partial solution outputed.")
 
                         if result.solved:

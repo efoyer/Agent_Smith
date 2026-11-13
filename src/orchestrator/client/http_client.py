@@ -84,14 +84,14 @@ class HttpLLMClient:
                 )
         return None
 
-    def generate(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
+    def generate(self, messages: List[Dict], tools_schema: List[Dict], max_output_tokens: int) -> AgentTurn:
         """Gère les appels natifs, le fallback et intercepte les erreurs 400/429 pour les DEUX modes."""
         for attempt in range(3):
             try:
                 if self.supports_native_tools:
-                    return self._call_native_tools(messages, tools_schema)
+                    return self._call_native_tools(messages, tools_schema, max_output_tokens)
                 else:
-                    return self._call_prompt_fallback(messages, tools_schema)
+                    return self._call_prompt_fallback(messages, tools_schema, max_output_tokens)
 
             except APIError as e:
                 self.error_logs.append(e)
@@ -119,19 +119,22 @@ class HttpLLMClient:
                     continue
 
                 if status == 401:
-                    raise WrongConfigError()
+                    logger.warning(f"API Error {status}. Rotating key immediately ({e})...")
+                    self._rotate_key(-1)
+                    continue
 
                 raise e
 
         raise RateLimitError("All retry attempts exhausted across available API keys.")
 
-    def _call_native_tools(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
+    def _call_native_tools(self, messages: List[Dict], tools_schema: List[Dict], max_output_tokens: int) -> AgentTurn:
         """Mode A: Standard API Tools."""
 
         raw_response = self.client.chat.completions.with_raw_response.create(
             model=self.model,
             messages=messages,
-            tools=tools_schema
+            tools=tools_schema,
+            max_tokens=max_output_tokens
         )
         logger.info(raw_response)
 
@@ -193,7 +196,7 @@ class HttpLLMClient:
             retries=int(raw_response.http_response.request.headers.get("x-stainless-retry-count", 0))
         )
 
-    def _call_prompt_fallback(self, messages: List[Dict], tools_schema: List[Dict]) -> AgentTurn:
+    def _call_prompt_fallback(self, messages: List[Dict], tools_schema: List[Dict], max_output_tokens: int) -> AgentTurn:
         """Mode B: Compatible with 100% of models (injects tools as plain text into the prompt)."""
         fallback_messages = self._convert_messages_for_fallback(messages, tools_schema)
 
@@ -201,6 +204,7 @@ class HttpLLMClient:
             raw_response = self.client.chat.completions.with_raw_response.create(
                 model=self.model,
                 messages=fallback_messages,
+                max_tokens=max_output_tokens,
                 stop=["</tool_call>", "</function>", "</invoke>"]
             )
             logger.info(raw_response)
