@@ -56,8 +56,7 @@ def run_task(task, model_name, provider_url, agent, command, max_iter, max_input
         user_prompt=(
             task.model_dump_json(indent=2)
             + "\nVerify the solution with the MCP tools before calling final_answer."
-            + (" For SWE-bench, run the evaluation with run_command: "
-               "bash /tmp/agent-smith-eval.sh in /testbed; "
+            + (" For SWE-bench, run the evaluation with run_tests() and "
                "submit final_answer(get_patch())." if agent == Agent.swe_bench else "")
         ),
         URL=provider_url,

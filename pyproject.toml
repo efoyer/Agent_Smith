@@ -13,7 +13,6 @@ dependencies = [
 ]
 
 [project.scripts]
-agent-smith = "agent_smith:main"
 sandbox = "sandbox.cli:main"
 
 [build-system]
@@ -24,5 +23,5 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools]
-py-modules = ["model", "mcp_tools_mbpp", "mcp_tools_swebench"]
+py-modules = ["model", "AVAILABLE_TOOLS", "mcp_tools_mbpp", "mcp_tools_swebench"]
 

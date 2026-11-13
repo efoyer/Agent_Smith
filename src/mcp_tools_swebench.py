@@ -30,8 +30,8 @@ def usage() -> str:
         "run_command(command, workdir): execute a shell command and return "
         "its exit code, stdout, and stderr. The working directory does not "
         "restrict the command's filesystem access.\n"
-        "run_tests(): currently runs pytest in the repository root; it does "
-        "not automatically run a task-specific evaluation script.\n"
+        "run_tests(): run /tmp/agent-smith-eval.sh when present, or fall back "
+        "to pytest in the repository root.\n"
         "get_patch(): return git -c core.fileMode=false diff; untracked files "
         "and staged changes are not included.\n"
     )
@@ -48,11 +48,10 @@ def investigate(problem: str) -> str:
         "Investigate and resolve the following repository issue. Read "
         "docs://usage for tool instructions and limitations. Locate relevant "
         "files and symbols, read the surrounding code, and make focused "
-        "edits. Check the resulting syntax and run relevant tests; run_tests() "
-        "currently invokes pytest, so use run_command when a different "
-        "evaluation command is required. Inspect actual exit codes and "
-        "outputs before reporting success. Review get_patch() before "
-        "submitting the patch.\n\n"
+        "edits. Check the resulting syntax and run relevant tests with "
+        "run_tests() (or run_command for custom test commands). Inspect actual "
+        "exit codes and outputs before reporting success. Review get_patch() "
+        "before submitting the patch.\n\n"
         f"Issue:\n{problem}"
     )
 
@@ -251,9 +250,10 @@ def run_command(command: str, workdir: str) -> str:
 
 @mcp.tool()
 def run_tests() -> str:
-    """Execute the evaluation script."""
+    """Execute the task evaluation script (/tmp/agent-smith-eval.sh) or pytest."""
     path = _resolve_path(".")
-    command = "eval_script"
+    eval_script = Path("/tmp/agent-smith-eval.sh")
+    command = "bash /tmp/agent-smith-eval.sh" if eval_script.is_file() else "pytest"
     try:
         run = subprocess.run(args=command,
                              shell=True,
