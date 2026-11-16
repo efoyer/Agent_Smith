@@ -212,7 +212,7 @@ def search_code(pattern: str, file_pattern: str = "*") -> str:
         except Exception:
             continue
     if not lst:
-        return "not file found !"
+        return "file not found !"
     return "\n".join(lst)
 
 
