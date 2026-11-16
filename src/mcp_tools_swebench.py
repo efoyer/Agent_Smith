@@ -18,8 +18,9 @@ def usage() -> str:
         "read_file(filepath, start_line=None, end_line=None): read numbered "
         "lines; line numbers start at 1 and both bounds are inclusive.\n"
         "edit_file(filepath, old_str, new_str): replace the first exact "
-        "occurrence of a nonempty old_str in an existing file. No syntax "
-        "or lint check is performed automatically.\n"
+        "occurrence of a nonempty old_str in an existing file. Python files "
+        "are checked for syntax errors and with Flake8 (10-second timeout). "
+        "Diagnostics are returned; edits remain saved even when checks fail.\n"
         "list_files(directory, pattern): recursively list matching files.\n"
         "search_code(pattern, file_pattern='*'): search for literal text.\n"
         "search_function_or_class_definition_in_code(name): find matching "
@@ -114,6 +115,32 @@ def read_file(filepath: str, start_line: int | None = None, end_line: int | None
     return "\n".join(formatted_lines)
 
 
+def _lint_check(filepath: str) -> str | None:
+    """Return Flake8 diagnostics or None when the check passes silently."""
+    try:
+        res = subprocess.run(
+            ["flake8", filepath], capture_output=True, text=True, timeout=10
+        )
+    except FileNotFoundError:
+        return "Flake8 check could not run: executable 'flake8' was not found."
+    except subprocess.TimeoutExpired:
+        return "Flake8 check timed out after 10 seconds; lint validation is incomplete."
+    except OSError as exc:
+        return f"Flake8 check could not run: {exc}"
+
+    diag = []
+    if res.stdout.strip():
+        diag.append(f"stdout:\n{res.stdout.strip()}")
+    if res.stderr.strip():
+        diag.append(f"stderr:\n{res.stderr.strip()}")
+    if res.returncode != 0:
+        detail = "\n".join(diag) or "No diagnostic output was produced."
+        return f"Flake8 check did not pass (exit code {res.returncode}):\n{detail}"
+    if diag:
+        return "Flake8 completed (exit code 0) with diagnostic:\n" + "\n".join(diag)
+    return None
+
+
 @mcp.tool()
 def edit_file(filepath: str, old_str: str, new_str: str) -> str:
     """Replace an exact string in a file with a new string.
@@ -139,6 +166,15 @@ def edit_file(filepath: str, old_str: str, new_str: str) -> str:
         return "the string not in file"
     update_str = text.replace(old_str, new_str, 1)
     path.write_text(update_str, encoding="utf-8")
+    if str(path).endswith(".py"):
+        try:
+            f = path.read_text(encoding="utf-8")
+            compile(f, filename=str(path), mode="exec")
+        except SyntaxError as e:
+            return f"File '{filepath}' has been modified but contains errors at {e.lineno}: {e.msg}"
+        lint_diag = _lint_check(str(path))
+        if lint_diag:
+            return f"File '{filepath}' has been modified.\n{lint_diag}"
     return f"File '{filepath}' updated successfully."
 
 

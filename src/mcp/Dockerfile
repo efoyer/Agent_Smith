@@ -6,7 +6,7 @@ ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
-RUN pip install "mcp<2.0.0"
+RUN pip install "mcp<2.0.0" "flake8>=7.4.1"
 
 COPY mcp_tools_mbpp.py /app/
 COPY mcp_tools_swebench.py /app/
