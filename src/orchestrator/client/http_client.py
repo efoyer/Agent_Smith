@@ -117,7 +117,7 @@ class HttpLLMClient:
                     continue
 
                 if status in (402, 429, 500, 502, 503):
-                    if len(self.key_manager.api_queue) < 3:
+                    if len(self.key_manager.api_queue) < 3 and status == 429:
                         logger.warning(f"API Error {status}. Waiting for {self.buffer_time}s (attempt {attempt + 1}/3)...")
                         time.sleep(self.buffer_time)
                     else:

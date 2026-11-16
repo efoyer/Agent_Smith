@@ -9,12 +9,14 @@ logger = logging.getLogger(__name__)
 class KeyManager():
 
     class NoAPIKeysProvided(Exception):
-        def __init__(self, *args: object) -> None:
-            super().__init__(msg=f"AllKeysExhaustedError: All API keys have exceeded their rate limits. Please try again later.")
+        def __init__(self, message: str="Could not find an API key for this provider. Check the config.json file for env variables.", raw_text: str = "") -> None:
+            super().__init__(message)
+            self.raw_text = raw_text
 
     class AllKeysExhaustedError(Exception):
-        def __init__(self, *args: object) -> None:
-            super().__init__(*args)
+        def __init__(self, message: str="All API keys have exceeded their rate limits. Please try again later.", raw_text: str = "") -> None:
+            super().__init__(message)
+            self.raw_text = raw_text
 
     def __init__(self, provider: str) -> None:
         self.provider = provider
