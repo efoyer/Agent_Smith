@@ -236,7 +236,8 @@ class Orchestrator:
 
                                 if tc.name == "run_python_code" and sandbox_res.get('success') == True and tc.arguments.get('code'):
                                     if final_answer in tc.arguments.get('code'):
-                                        solved = True
+                                        result.solved = True
+                                        result.final_output = tc.arguments.get('code')
 
                                 output = ""
                                 if sb_output:
