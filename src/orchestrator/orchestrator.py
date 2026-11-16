@@ -222,16 +222,31 @@ class Orchestrator:
                                     args_kwargs = ", ".join(f"{k}={repr(v)}" for k, v in args.items()) if isinstance(args, dict) else ""
                                     code_to_run = f"print({tc.name}({args_kwargs}))"
 
+                                current_step_metric.sandbox_input = code_to_run
+
                                 if func:
                                     sandbox_res = session.run(code=code_to_run)
+                                    current_step_metric.sandbox_output = sandbox_res
                                     logger.info(sandbox_res)
                                 else:
                                     sandbox_res = {"success": False, "error": f"Unknown {tc.name} tool", "output": ""}
 
-                                output = sandbox_res.get("output") or sandbox_res.get("error") or ""
+                                sb_errors = sandbox_res.get("error")
+                                sb_output = sandbox_res.get("output")
+
+                                if tc.name == "run_python_code" and sandbox_res.get('success') == True and tc.arguments.get('code'):
+                                    if final_answer in tc.arguments.get('code'):
+                                        solved = True
+
+                                output = ""
+                                if sb_output:
+                                    output.join(f"\"output\": \"{sb_output}\"")
+                                if sb_errors:
+                                    if output:
+                                        output.join(f", ")
+                                    output.join(f"\"errors\": \"{sb_errors}\"")
 
                                 step_outputs.append(output)
-                                current_step_metric.sandbox_output = "\n".join(step_outputs)
                             else:
                                 output = f"Format Error: {tc.error_msg}. Please use valid JSON format."
 
@@ -244,7 +259,7 @@ class Orchestrator:
                             result.messages.append(toolcall_log)
                             result.tool_logs.append(output)
 
-                            if tc.name == "final_answer" and sandbox_res.get("success"):
+                            if (tc.name == "final_answer" or current_step_metric.sandbox_output) and sandbox_res.get("success"):
                                 result.solved = True
                                 if isinstance(args, dict):
                                     raw_code = args.get("code") or args.get("solution") or args.get("answer") or ""
@@ -258,12 +273,12 @@ class Orchestrator:
                         already_used_out = sum(m.output_tokens for m in result.metric_logs)
                         remaining_out_budget = max_output_tokens - already_used_out
 
-                        if turn.input_tokens >= remaining_in_budget:
-                            raise self.AgentLoopError(f"Max input tokens reached ({already_used_in + turn.input_tokens} >= {max_input_tokens}). Partial solution outputed.")
+                        if remaining_in_budget <= turn.input_tokens*1.05 :
+                            raise self.AgentLoopError(f"Agent loop stopped before reaching max input tokens ({already_used_in} >= {max_input_tokens}). Partial solution outputed.")
                         
                         avg_out_tokens = sum(m.output_tokens for m in result.metric_logs) / len([m.output_tokens for m in result.metric_logs])
                         if  remaining_out_budget < avg_out_tokens or remaining_out_budget <= 500:
-                            raise self.AgentLoopError(f"Max output tokens reached ({already_used_out + turn.output_tokens} >= {max_output_tokens}). Partial solution outputed.")
+                            raise self.AgentLoopError(f"Agent loop stopped before reaching max input tokens ({already_used_out + turn.output_tokens} >= {max_output_tokens}). Partial solution outputed.")
 
                         if result.solved:
                             break

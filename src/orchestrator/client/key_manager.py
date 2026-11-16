@@ -10,7 +10,7 @@ class KeyManager():
 
     class NoAPIKeysProvided(Exception):
         def __init__(self, *args: object) -> None:
-            super().__init__(*args)
+            super().__init__(msg=f"AllKeysExhaustedError: All API keys have exceeded their rate limits. Please try again later.")
 
     class AllKeysExhaustedError(Exception):
         def __init__(self, *args: object) -> None:
@@ -35,7 +35,7 @@ class KeyManager():
         if not self.api_queue:
             raise self.NoAPIKeysProvided
         if self.api_queue[0][0] > time.time():
-            raise self.AllKeysExhaustedError(f"AllKeysExhaustedError: All API keys have exceeded their rate limits. Please try again later.")
+            raise self.AllKeysExhaustedError()
         return self.api_queue[0][1]
 
     def cd_key(self, key: str, retry_after: float) -> None:
@@ -43,6 +43,8 @@ class KeyManager():
         for i, (_, k) in enumerate(self.api_queue):
             if k == key:
                 if retry_after == -1:
+                    if len(self.api_queue) < 2:
+                        raise self.AllKeysExhaustedError()
                     self.api_queue.pop(i)
                     break
                 self.api_queue[i] = (time.time() + retry_after, key)

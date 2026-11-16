@@ -1,3 +1,4 @@
+import ast
 import json
 import re
 import uuid
@@ -119,7 +120,7 @@ class HttpLLMClient:
                     continue
 
                 if status == 401:
-                    logger.warning(f"API Error {status}. Rotating key immediately ({e})...")
+                    logger.warning(f"API Error {status}. Removing key from roaster ({e})...")
                     self._rotate_key(-1)
                     continue
 
@@ -170,7 +171,10 @@ class HttpLLMClient:
         parsed_text = None
         extracted_tool_calls = []
         if msg.content:
-            parsed_text, extracted_tool_calls = self._text_tool_call_helper(msg.content)
+            parsed_text, extracted_tool_calls = self._text_tool_call_helper(
+                msg.content,
+                allow_fenced_python=not msg.tool_calls,
+            )
         if extracted_tool_calls:
             if not msg.tool_calls:
                 self.supports_native_tools = False
@@ -186,7 +190,7 @@ class HttpLLMClient:
                 "Switching to prompt fallback!"
             )
             self.supports_native_tools = False
-            return self._call_prompt_fallback(messages, tools_schema)
+            return self._call_prompt_fallback(messages, tools_schema, max_output_tokens)
 
         return AgentTurn(
             input_tokens=input_tokens,
@@ -238,7 +242,7 @@ class HttpLLMClient:
             retries=int(raw_response.http_response.request.headers.get("x-stainless-retry-count", 0))
         )
 
-    def _text_tool_call_helper(self, raw_text: str) -> tuple[str, List[ToolCall]]:
+    def _text_tool_call_helper(self, raw_text: str, allow_fenced_python: bool = True) -> tuple[str, List[ToolCall]]:
         parsed_calls: List[ToolCall] = []
         clean_text = raw_text
 
@@ -322,6 +326,37 @@ class HttpLLMClient:
                 if non_final:
                     parsed_calls = non_final
             return clean_text, parsed_calls
+
+        if allow_fenced_python:
+            fenced_pattern = re.compile(
+                r"```(python|py)?[ \t]*\r?\n(.*?)```",
+                re.DOTALL | re.IGNORECASE,
+            )
+            fenced_spans = []
+            for match in fenced_pattern.finditer(raw_text):
+                lang = (match.group(1) or "").strip().lower()
+                code = match.group(2).strip()
+                if not code:
+                    continue
+                if not lang:
+                    try:
+                        ast.parse(code)
+                    except SyntaxError:
+                        continue
+                parsed_calls.append(ToolCall(
+                    id=f"call_{uuid.uuid4().hex[:8]}",
+                    name="run_python_code",
+                    arguments={"code": code},
+                    success=True,
+                    error_msg="",
+                ))
+                fenced_spans.append(match.span())
+
+            if parsed_calls:
+                for start, end in reversed(fenced_spans):
+                    clean_text = clean_text[:start] + clean_text[end:]
+                clean_text = clean_text.strip()
+                return clean_text, parsed_calls
 
         return clean_text, []
 
