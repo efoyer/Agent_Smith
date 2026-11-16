@@ -1,8 +1,12 @@
+import argparse
+import ast
+from collections.abc import Iterator
 import os
 from pathlib import Path
-from mcp.server.fastmcp import FastMCP
 import subprocess
-import argparse
+import tokenize
+
+from mcp.server.fastmcp import FastMCP
 
 
 mcp = FastMCP("swebench-tools")
@@ -23,11 +27,14 @@ def usage() -> str:
         "Diagnostics are returned; edits remain saved even when checks fail.\n"
         "list_files(directory, pattern): recursively list matching files.\n"
         "search_code(pattern, file_pattern='*'): search for literal text.\n"
-        "search_function_or_class_definition_in_code(name): find matching "
-        "Python definition lines using text matching.\n"
-        "find_references(name, filepath, line): find Python lines containing "
-        "name, excluding the specified definition line; this is a text "
-        "search, not semantic symbol resolution.\n"
+        "search_function_or_class_definition_in_code(name): find Python "
+        "function and class definitions with that exact name using syntax "
+        "analysis.\n"
+        "find_references(name, filepath, line): find Python name and "
+        "attribute reads with that exact name, excluding the specified "
+        "definition line. Comments and literal strings are ignored; scopes "
+        "and import aliases are not resolved. Both symbol searches skip "
+        "unreadable files and files with invalid Python syntax.\n"
         "run_command(command, workdir): execute a shell command and return "
         "its exit code, stdout, and stderr. The working directory does not "
         "restrict the command's filesystem access.\n"
@@ -216,24 +223,37 @@ def search_code(pattern: str, file_pattern: str = "*") -> str:
     return "\n".join(lst)
 
 
-@mcp.tool()
-def search_function_or_class_definition_in_code(name: str) -> str:
-    """Find the definition of a function or a class."""
-    if not name:
-        return "not name"
-    path = _resolve_path(".")
-    lst = []
-    for x in path.rglob("*.py"):
-        if not x.is_file():
+def _iter_python_sources() -> Iterator[tuple[Path, list[str], ast.Module]]:
+    """Yield source lines and syntax trees for readable, valid Python files."""
+    for path in _resolve_path(".").rglob("*.py"):
+        if not path.is_file():
             continue
         try:
-            lines = x.read_text(encoding="utf-8", errors="replace").splitlines()
-            for i, line in enumerate(lines, start=1):
-                if f"def {name}(" in line or f"class {name}" in line:
-                    abs_path = x.resolve()
-                    lst.append(f"{abs_path}:{i} {line.strip()}")
-        except Exception:
+            resolved_path = _resolve_path(str(path))
+            with tokenize.open(resolved_path) as source_file:
+                source = source_file.read()
+            tree = ast.parse(source, filename=str(resolved_path))
+        except (OSError, SyntaxError, UnicodeError, ValueError):
             continue
+        yield resolved_path, source.splitlines(), tree
+
+
+@mcp.tool()
+def search_function_or_class_definition_in_code(name: str) -> str:
+    """Find Python function and class definitions with an exact name."""
+    if not name:
+        return "not name"
+    definition_types = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+    lst = []
+    for path, lines, tree in _iter_python_sources():
+        matching_lines = {
+            node.lineno
+            for node in ast.walk(tree)
+            if isinstance(node, definition_types)
+            and node.name == name
+        }
+        for line in sorted(matching_lines):
+            lst.append(f"{path}:{line} {lines[line - 1].strip()}")
     if not lst:
         return "not file found !"
     return "\n".join(lst)
@@ -241,29 +261,32 @@ def search_function_or_class_definition_in_code(name: str) -> str:
 
 @mcp.tool()
 def find_references(name: str, filepath: str, line: int) -> str:
-    """Find all usages of a symbol (function or class)."""
+    """Find exact name/attribute reads, without resolving scopes or imports."""
     if not name:
         return "not name"
     if not filepath:
         return "not filepath"
     if not line:
         return "not line define"
-    path = _resolve_path(".")
+    definition_path = _resolve_path(filepath)
     lst = []
-    for x in path.rglob("*.py"):
-        if not x.is_file():
-            continue
-        try:
-            split_line_text = x.read_text(encoding="utf-8", errors="replace").splitlines()
-            for i, line_t in enumerate(split_line_text, start=1):
-                if x.resolve() == _resolve_path(filepath) and i == line:
-                    continue
-                else:
-                    if name in line_t:
-                        abs_path = x.resolve()
-                        lst.append(f"{abs_path}:{i} {line_t.strip()}")
-        except Exception:
-            continue
+    for path, lines, tree in _iter_python_sources():
+        matching_lines = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and node.id == name:
+                reference_line = node.lineno
+            elif isinstance(node, ast.Attribute) and node.attr == name:
+                reference_line = node.end_lineno or node.lineno
+            else:
+                continue
+            if isinstance(node.ctx, ast.Load):
+                matching_lines.add(reference_line)
+        for reference_line in sorted(matching_lines):
+            if path == definition_path and reference_line == line:
+                continue
+            lst.append(
+                f"{path}:{reference_line} {lines[reference_line - 1].strip()}"
+            )
     if not lst:
         return "not file found !"
     return "\n".join(lst)
