@@ -234,11 +234,6 @@ class Orchestrator:
                                 sb_errors = sandbox_res.get("error")
                                 sb_output = sandbox_res.get("output")
 
-                                if tc.name == "run_python_code" and sandbox_res.get('success') == True and tc.arguments.get('code'):
-                                    if final_answer in tc.arguments.get('code'):
-                                        result.solved = True
-                                        result.final_output = tc.arguments.get('code')
-
                                 output = ""
                                 if sb_output:
                                     output.join(f"\"output\": \"{sb_output}\"")
@@ -260,7 +255,11 @@ class Orchestrator:
                             result.messages.append(toolcall_log)
                             result.tool_logs.append(output)
 
-                            if (tc.name == "final_answer" or current_step_metric.sandbox_output) and sandbox_res.get("success"):
+                            if tc.name == "run_python_code" and sandbox_res.get('success') == True and tc.arguments.get('code'):
+                                if 'final_answer' in tc.arguments.get('code'):
+                                    result.solved = True
+                                    result.final_output = tc.arguments.get('code')
+                            elif tc.name == "final_answer" and sandbox_res.get("success") == True:
                                 result.solved = True
                                 if isinstance(args, dict):
                                     raw_code = args.get("code") or args.get("solution") or args.get("answer") or ""
