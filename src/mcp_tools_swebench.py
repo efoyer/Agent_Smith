@@ -4,6 +4,7 @@ from collections.abc import Iterator
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tokenize
 
 from mcp.server.fastmcp import FastMCP
@@ -126,7 +127,7 @@ def _lint_check(filepath: str) -> str | None:
     """Return Flake8 diagnostics or None when the check passes silently."""
     try:
         res = subprocess.run(
-            ["flake8", filepath], capture_output=True, text=True, timeout=10
+            [sys.executable, "-m", "flake8", filepath], capture_output=True, text=True, timeout=10
         )
     except FileNotFoundError:
         return "Flake8 check could not run: executable 'flake8' was not found."
@@ -219,7 +220,7 @@ def search_code(pattern: str, file_pattern: str = "*") -> str:
         except Exception:
             continue
     if not lst:
-        return "not file found !"
+        return "file not found !"
     return "\n".join(lst)
 
 
@@ -336,6 +337,10 @@ def get_patch() -> str:
                              capture_output=True,
                              text=True)
         stdout = run.stdout
+        stderr = run.stderr
+        returncode = run.returncode
+        if returncode != 0:
+            return f"Error executing command: {stderr.strip()}"
         if not stdout:
             return "No changes made yet"
         else:

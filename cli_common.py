@@ -6,6 +6,7 @@ import sys
 import tempfile
 import uuid
 from pathlib import Path
+import signal
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
@@ -82,6 +83,22 @@ def solve_mbpp(task, model_name, provider_url):
     )
 
 
+def _clean_docker(container):
+    cleanup = subprocess.run(
+                ["docker", "rm", "-f", container],
+                stdout=sys.stderr,
+                timeout=20,
+            )
+    if cleanup.returncode:
+        print(
+            f"Could not remove container {container}",
+            file=sys.stderr,
+        )
+
+def _stop_signal(signal_num, ctx):
+    raise SystemExit(128 + signal_num)
+
+
 def solve_swebench(task, model_name, provider_url):
     """Run our MCP server inside the image supplied with the task."""
     container = "agent-smith-" + uuid.uuid4().hex
@@ -104,16 +121,18 @@ def solve_swebench(task, model_name, provider_url):
             input=content,
         )
 
-    docker(
-        "create",
-        "--name", container,
-        "--workdir", "/testbed",
-        "--entrypoint", "sleep",
-        task.docker_image,
-        "infinity",
-    )
+    signal.signal(signal.SIGINT, _stop_signal)
+    signal.signal(signal.SIGTERM, _stop_signal)
 
     try:
+        docker(
+            "create",
+            "--name", container,
+            "--workdir", "/testbed",
+            "--entrypoint", "sleep",
+            task.docker_image,
+            "infinity",
+        )
         docker("start", container)
         docker(
             "exec", container,
@@ -123,7 +142,7 @@ def solve_swebench(task, model_name, provider_url):
         python = "/tmp/agent-smith-mcp/bin/python"
         docker(
             "exec", container,
-            python, "-m", "pip", "install", "mcp<2",
+            python, "-m", "pip", "install", "mcp<2", "flake8>=7.4.1"
         )
         write_container_file(
             "/tmp/agent-smith-tools.py",
@@ -151,13 +170,4 @@ def solve_swebench(task, model_name, provider_url):
             timeout=900,
         )
     finally:
-        cleanup = subprocess.run(
-            ["docker", "rm", "-f", container],
-            stdout=sys.stderr,
-            timeout=20,
-        )
-        if cleanup.returncode:
-            print(
-                f"Could not remove container {container}",
-                file=sys.stderr,
-            )
+        _clean_docker(container=container)
