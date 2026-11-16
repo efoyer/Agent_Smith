@@ -50,7 +50,7 @@ class ServerUnreachableError(Exception):
 
 class HttpLLMClient:
 
-    def __init__(self, base_url: str, key_manager: KeyManager, model: str):
+    def __init__(self, base_url: str, key_manager: KeyManager, model: str, buffer_time: int = 6):
         self.base_url = base_url
         self.key_manager = key_manager
         self.api_key = self.key_manager.get_key()
@@ -59,6 +59,7 @@ class HttpLLMClient:
         self.supports_native_tools = True
         self.first_try = True
         self.error_logs = []
+        self.buffer_time = buffer_time
 
     def _rotate_key(self, cooldown: int = 30):
         self.key_manager.cd_key(self.api_key, cooldown)
@@ -87,6 +88,7 @@ class HttpLLMClient:
 
     def generate(self, messages: List[Dict], tools_schema: List[Dict], max_output_tokens: int) -> AgentTurn:
         """Gère les appels natifs, le fallback et intercepte les erreurs 400/429 pour les DEUX modes."""
+        buffer_attempt = 0
         for attempt in range(3):
             try:
                 if self.supports_native_tools:
@@ -115,13 +117,19 @@ class HttpLLMClient:
                     continue
 
                 if status in (402, 429, 500, 502, 503):
-                    logger.warning(f"API Error {status}. Rotating key immediately (attempt {attempt + 1}/3)...")
-                    self._rotate_key(30)
+                    if len(self.key_manager.api_queue) < 3:
+                        logger.warning(f"API Error {status}. Waiting for {self.buffer_time}s (attempt {attempt + 1}/3)...")
+                        time.sleep(self.buffer_time)
+                    else:
+                        logger.warning(f"API Error {status}. Rotating key immediately...")
+                        self._rotate_key(30)
+                        attempt = 0
                     continue
 
                 if status == 401:
                     logger.warning(f"API Error {status}. Removing key from roaster ({e})...")
                     self._rotate_key(-1)
+                    attempt = 0
                     continue
 
                 raise e

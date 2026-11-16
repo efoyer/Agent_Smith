@@ -148,7 +148,7 @@ class Orchestrator:
 
                         turn = http_cli.generate(result.messages, tools_schema, remaining_out_budget)
 
-                        logger.info(turn)
+                        logger.debug(turn)
 
                         request_time = (time.perf_counter_ns() - request_start) / 1000000
 
@@ -164,7 +164,7 @@ class Orchestrator:
                             ]
                         })
 
-                        logger.info(f"Response:\n{result.messages[-1]['content']}\n\n")
+                        logger.debug(f"Response:\n{result.messages[-1]['content']}\n\n")
 
                         if not turn.tool_calls and not result.solved:
                             if not http_cli.supports_native_tools:
@@ -196,13 +196,14 @@ class Orchestrator:
                             api_url=URL,
                             model_name=model_name,
                             llm_output=turn.text if turn.text else "",
-                            sandbox_input=str([tc.arguments for tc in turn.tool_calls]),
+                            sandbox_input="",
                             sandbox_output="",
                             retries=turn.retries
                         )
                         result.metric_logs.append(current_step_metric)
 
-                        step_outputs = []
+                        raw_sb_input = []
+                        raw_sb_output = []
                         for tc in turn.tool_calls:
                             sandbox_res = {}
                             args = tc.arguments
@@ -222,27 +223,25 @@ class Orchestrator:
                                     args_kwargs = ", ".join(f"{k}={repr(v)}" for k, v in args.items()) if isinstance(args, dict) else ""
                                     code_to_run = f"print({tc.name}({args_kwargs}))"
 
-                                current_step_metric.sandbox_input = code_to_run
+                                raw_sb_input.append(code_to_run)
 
                                 if func:
                                     sandbox_res = session.run(code=code_to_run)
-                                    current_step_metric.sandbox_output = sandbox_res
-                                    logger.info(sandbox_res)
+                                    raw_sb_output.append(sandbox_res)
                                 else:
                                     sandbox_res = {"success": False, "error": f"Unknown {tc.name} tool", "output": ""}
 
-                                sb_errors = sandbox_res.get("error")
-                                sb_output = sandbox_res.get("output")
+                                sb_error = sandbox_res.get("error", "")
+                                sb_output = sandbox_res.get("output", "")
 
-                                output = ""
+                                payload = {}
                                 if sb_output:
-                                    output.join(f"\"output\": \"{sb_output}\"")
-                                if sb_errors:
-                                    if output:
-                                        output.join(f", ")
-                                    output.join(f"\"errors\": \"{sb_errors}\"")
+                                    payload["output"] = sb_output
+                                if sb_error:
+                                    payload["error"] = sb_error
+                                output = json.dumps(payload) if payload else ""
 
-                                step_outputs.append(output)
+                                logger.debug(f"Sanbox response output: {output}")
                             else:
                                 output = f"Format Error: {tc.error_msg}. Please use valid JSON format."
 
@@ -267,6 +266,9 @@ class Orchestrator:
                                     raw_code = str(args)
                                 raw_code = re.sub(r"^```(?:python)?\n|\n```$", "", raw_code.strip())
                                 result.final_output = raw_code
+
+                        current_step_metric.sandbox_input = json.dumps(raw_sb_input)
+                        current_step_metric.sandbox_output = json.dumps(raw_sb_output)
 
                         already_used_in = sum(m.input_tokens for m in result.metric_logs)
                         remaining_in_budget = max_input_tokens - already_used_in
@@ -304,7 +306,7 @@ class Orchestrator:
                             agent=agent
                         )
 
-            logger.info(f"\n\n\n{solution}")
+            logger.debug(f"\n\n\n{solution}")
             return solution
 
     def generate_output(self, start_time: float,
