@@ -115,7 +115,12 @@ def _sandbox_worker(config, conn, tool_names, manual):
                 validation["error"] = truncate_middle(validation["error"], MAX_OUTPUT_CHARS)
                 _send_json(conn, {"kind": "result", **validation})
                 continue
-            compiled = compile(code, "<sandbox>", "exec")
+            try:
+                compiled = compile(code, "<sandbox>", "exec")
+            except Exception as exc:
+                _send_json(conn, {"kind": "result", "success": False,
+                                  "error": truncate_middle(f"{type(exc).__name__}: {exc}", MAX_OUTPUT_CHARS)})
+                continue
             policy.entry_code = compiled
             stdout = BoundedOutput(conn, "stdout")
             stderr = BoundedOutput(conn, "stderr")
@@ -129,7 +134,6 @@ def _sandbox_worker(config, conn, tool_names, manual):
                 except KeyboardInterrupt:
                     result.update(success=False, status="keyboard_interrupt", error="Execution interrupted.")
                 except SystemExit as exc:
-                    # Le code de sortie peut être un objet non sérialisable.
                     status = exc.code if type(exc.code) is int else (0 if exc.code is None else 1)
                     result.update(success=False, status="system_exit", exit_code=status, error="Execution exited.")
                 except BaseException as exc:
