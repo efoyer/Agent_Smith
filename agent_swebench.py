@@ -1,46 +1,13 @@
-
-from pathlib import Path
-
-from cli_common import parse_args, solve_swebench
-from model import SWEBenchTaskInput
+"""Command-line entry point for SWE-bench tasks."""
 
 import sys
-import logging
-import datetime
 
-log_dir_path = "agent_logs/"
-logging.basicConfig(
-    level=logging.DEBUG,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    handlers=[
-        logging.FileHandler(f"{log_dir_path}agent_session_{datetime.datetime.now()}.log", mode="a"),
-        logging.StreamHandler(sys.stdout)
-    ]
-)
-
+from cli_common import run_agent_cli, solve_swebench
 
 
 def main():
-    args = parse_args()
-
-    task = SWEBenchTaskInput.model_validate_json(
-        Path(args.task_file).read_text(encoding="utf-8")
-    )
-
-    result = solve_swebench(
-        task=task,
-        model_name=args.model_name,
-        provider_url=args.provider_url,
-    )
-
-    output = Path(args.output)
-    output.parent.mkdir(parents=True, exist_ok=True)
-
-    output.write_text(
-        result.model_dump_json(indent=2),
-        encoding="utf-8"
-    )
+    return run_agent_cli("swebench", solve_swebench)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
