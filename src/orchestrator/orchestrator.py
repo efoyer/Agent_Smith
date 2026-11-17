@@ -20,7 +20,7 @@ class Agent(Enum):
 
     default = "default"
     mbpp = "mbpp"
-    swe_bench = "swe_bench"
+    swebench = "swebench"
 
 class Orchestrator:
 
