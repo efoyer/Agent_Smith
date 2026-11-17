@@ -57,6 +57,7 @@ class HttpLLMClient:
         self.client = OpenAI(base_url=base_url, api_key=self.api_key, max_retries=0)
         self.model = model
         self.supports_native_tools = True
+        self.char_to_token_ratio = 2.7
         self.first_try = True
         self.error_logs = []
         self.buffer_time = buffer_time
@@ -92,9 +93,9 @@ class HttpLLMClient:
         for attempt in range(3):
             try:
                 if self.supports_native_tools:
-                    return self._call_native_tools(messages, tools_schema, max_output_tokens)
+                    return self._call_native_tools(messages, tools_schema, max_output_tokens, attempt)
                 else:
-                    return self._call_prompt_fallback(messages, tools_schema, max_output_tokens)
+                    return self._call_prompt_fallback(messages, tools_schema, max_output_tokens, attempt)
 
             except APIError as e:
                 self.error_logs.append(e)
@@ -136,7 +137,11 @@ class HttpLLMClient:
 
         raise RateLimitError("All retry attempts exhausted across available API keys.")
 
-    def _call_native_tools(self, messages: List[Dict], tools_schema: List[Dict], max_output_tokens: int) -> AgentTurn:
+    def _call_native_tools(self,
+    messages: List[Dict],
+    tools_schema: List[Dict],
+    max_output_tokens: int,
+    attempts: int) -> AgentTurn:
         """Mode A: Standard API Tools."""
 
         raw_response = self.client.chat.completions.with_raw_response.create(
@@ -152,6 +157,8 @@ class HttpLLMClient:
         input_tokens = usage.prompt_tokens if usage else 0
         output_tokens = usage.completion_tokens if usage else 0
         msg = response.choices[0].message
+
+        self._estimate_tokens_ratio(messages, input_tokens)
 
         logger.debug(f"RAW API MSG -> content: {repr(msg.content)} | tool_calls: {msg.tool_calls}")
 
@@ -205,10 +212,14 @@ class HttpLLMClient:
             output_tokens=output_tokens,
             text=final_text,
             tool_calls=parsed_calls,
-            retries=int(raw_response.http_response.request.headers.get("x-stainless-retry-count", 0))
+            retries=attempts
         )
 
-    def _call_prompt_fallback(self, messages: List[Dict], tools_schema: List[Dict], max_output_tokens: int) -> AgentTurn:
+    def _call_prompt_fallback(self,
+    messages: List[Dict],
+    tools_schema: List[Dict],
+    max_output_tokens: int,
+    attempts: int) -> AgentTurn:
         """Mode B: Compatible with 100% of models (injects tools as plain text into the prompt)."""
         fallback_messages = self._convert_messages_for_fallback(messages, tools_schema)
 
@@ -237,6 +248,9 @@ class HttpLLMClient:
         output_tokens = usage.completion_tokens if usage else 0
         raw_text = response.choices[0].message.content or ""
 
+        if self.char_to_token_ratio == 0:
+            self._estimate_tokens_ratio(messages, input_tokens)
+
         clean_text = ""
         parsed_calls: List[ToolCall] = []
         if raw_text:
@@ -247,7 +261,7 @@ class HttpLLMClient:
             output_tokens=output_tokens,
             text=clean_text if not parsed_calls else None,
             tool_calls=parsed_calls,
-            retries=int(raw_response.http_response.request.headers.get("x-stainless-retry-count", 0))
+            retries=attempts
         )
 
     def _text_tool_call_helper(self, raw_text: str, allow_fenced_python: bool = True) -> tuple[str, List[ToolCall]]:
@@ -400,3 +414,16 @@ class HttpLLMClient:
             else:
                 converted.append({"role": m["role"], "content": m.get("content", "")})
         return converted
+
+    def _estimate_tokens_ratio(self, messages: list[Dict], input_tokens: int) -> None:
+        extra_tokens = 3
+        total_chat_len = 0
+        for msg in messages:
+            extra_tokens + 4
+            content = msg.get("content") or ""
+
+            total_chat_len += int(len(content))
+
+        self.char_to_token_ratio = (total_chat_len // (input_tokens - extra_tokens))
+
+        return 

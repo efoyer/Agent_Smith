@@ -16,14 +16,6 @@ import json
 
 logger = logging.getLogger(__name__)
 
-FINAL_ANSWER_RE = re.compile(r"<final_answer>(.*?)</final_answer>", re.DOTALL)
-FORMAT_ERROR_MSG = (
-    "Error: Invalid format. You must wrap your final code solution "
-    "inside <final_answer>```python ... ```</final_answer> tags. "
-    "Output only the tagged solution now."
-)
-
-
 class Agent(Enum):
 
     default = "default"
@@ -144,6 +136,13 @@ class Orchestrator:
                     remaining_out_budget = max_output_tokens
 
                     for i in range(max_iter):
+
+                        est_input_tokens = self.estimate_messages_tokens(result.messages, http_cli.char_to_token_ratio)
+                        logger.debug(f"Char to token ratio: {http_cli.char_to_token_ratio}")
+                        logger.debug(f"Estimated input token: {est_input_tokens}")
+                        if max_input_tokens <= est_input_tokens:
+                            raise self.AgentLoopError(f"Agent loop stopped before reaching max input tokens ({est_input_tokens} >= {max_input_tokens}). Partial solution outputed.")
+
                         request_start = time.perf_counter_ns()
 
                         turn = http_cli.generate(result.messages, tools_schema, remaining_out_budget)
@@ -202,8 +201,8 @@ class Orchestrator:
                         )
                         result.metric_logs.append(current_step_metric)
 
-                        raw_sb_input = []
-                        raw_sb_output = []
+                        raw_sb_input = ""
+                        raw_sb_output = ""
                         for tc in turn.tool_calls:
                             sandbox_res = {}
                             args = tc.arguments
@@ -223,22 +222,25 @@ class Orchestrator:
                                     args_kwargs = ", ".join(f"{k}={repr(v)}" for k, v in args.items()) if isinstance(args, dict) else ""
                                     code_to_run = f"print({tc.name}({args_kwargs}))"
 
-                                raw_sb_input.append(code_to_run)
+                                raw_sb_input = raw_sb_input.join(f"\n{code_to_run}")
 
                                 if func:
                                     sandbox_res = session.run(code=code_to_run)
-                                    raw_sb_output.append(sandbox_res)
+                                    raw_sb_output = raw_sb_output.join(f"\n{sandbox_res}")
                                 else:
                                     sandbox_res = {"success": False, "error": f"Unknown {tc.name} tool", "output": ""}
 
                                 sb_error = sandbox_res.get("error", "")
                                 sb_output = sandbox_res.get("output", "")
+                                sb_stderr = sandbox_res.get("stderr", "")
 
                                 payload = {}
                                 if sb_output:
                                     payload["output"] = sb_output
                                 if sb_error:
                                     payload["error"] = sb_error
+                                if sb_stderr:
+                                    payload["stderr"] = sb_stderr
                                 output = json.dumps(payload) if payload else ""
 
                                 logger.debug(f"Sanbox response output: {output}")
@@ -254,11 +256,7 @@ class Orchestrator:
                             result.messages.append(toolcall_log)
                             result.tool_logs.append(output)
 
-                            if tc.name == "run_python_code" and sandbox_res.get('success') == True and tc.arguments.get('code'):
-                                if 'final_answer' in tc.arguments.get('code'):
-                                    result.solved = True
-                                    result.final_output = tc.arguments.get('code')
-                            elif tc.name == "final_answer" and sandbox_res.get("success") == True:
+                            if tc.name == "final_answer" and sandbox_res.get("success") == True:
                                 result.solved = True
                                 if isinstance(args, dict):
                                     raw_code = args.get("code") or args.get("solution") or args.get("answer") or ""
@@ -270,24 +268,17 @@ class Orchestrator:
                         current_step_metric.sandbox_input = json.dumps(raw_sb_input)
                         current_step_metric.sandbox_output = json.dumps(raw_sb_output)
 
-                        already_used_in = sum(m.input_tokens for m in result.metric_logs)
-                        remaining_in_budget = max_input_tokens - already_used_in
-                        already_used_out = sum(m.output_tokens for m in result.metric_logs)
-                        remaining_out_budget = max_output_tokens - already_used_out
-
-                        if remaining_in_budget <= turn.input_tokens*1.05 :
-                            raise self.AgentLoopError(f"Agent loop stopped before reaching max input tokens ({already_used_in} >= {max_input_tokens}). Partial solution outputed.")
-                        
-                        avg_out_tokens = sum(m.output_tokens for m in result.metric_logs) / len([m.output_tokens for m in result.metric_logs])
-                        if  remaining_out_budget < avg_out_tokens or remaining_out_budget <= 500:
-                            raise self.AgentLoopError(f"Agent loop stopped before reaching max input tokens ({already_used_out + turn.output_tokens} >= {max_output_tokens}). Partial solution outputed.")
-
                         if result.solved:
                             break
 
                         if i == max_iter - 1:
                             raise self.AgentLoopError(f"Max iter reached ({max_iter}). Partial solution outputted.")
 
+                        if current_step_metric.output_tokens >= max_output_tokens * 0.98:
+                            raise self.AgentLoopError(f"Agent loop stopped before reaching max output tokens ({current_step_metric.output_tokens} >= {max_output_tokens}). Partial solution outputed.")
+
+        except (KeyboardInterrupt, SystemExit):
+            raise
         except Exception as e:
             if isinstance(e, TimeoutError):
                 error = self.AgentLoopError(f"Timeout reached ({timeout}s). Partial solution will be outputted.")
@@ -334,3 +325,10 @@ class Orchestrator:
             error=str(error) if error else None,
         )
         return solution
+
+    def estimate_messages_tokens(self, messages: list[dict], char_to_token_ratio: float) -> int:
+        total = 1
+        for msg in messages:
+            content = msg.get("content") or ""
+            total += int(len(content) / char_to_token_ratio)
+        return total

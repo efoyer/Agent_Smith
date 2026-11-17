@@ -48,8 +48,8 @@ class KeyManager():
                     if len(self.api_queue) < 2:
                         raise self.AllKeysExhaustedError()
                     self.api_queue.pop(i)
-                    break
-                self.api_queue[i] = (time.time() + retry_after, key)
+                else:
+                    self.api_queue[i] = (time.time() + retry_after, key)
                 heapq.heapify(self.api_queue)
                 logger.info(f"Permutting to the next API key")
                 break
