@@ -16,7 +16,7 @@ from .security import (
     disable_network, get_sandbox_builtins, prepare_imports, validate_config,
 )
 
-MAX_OUTPUT_CHARS = 8000
+MAX_OUTPUT_CHARS = 4000
 MAX_MESSAGE_BYTES = 2_000_000
 MAX_FINAL_CHARS = 128_000
 

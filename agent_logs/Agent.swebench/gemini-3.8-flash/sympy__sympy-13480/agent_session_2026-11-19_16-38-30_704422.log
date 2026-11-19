@@ -1,0 +1,197 @@
+2026-11-19 16:38:30,899 [DEBUG] Using selector: EpollSelector
+2026-11-19 16:38:31,335 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-19 16:38:31,339 [DEBUG] Sending HTTP Request: POST
+2026-11-19 16:38:31,339 [DEBUG] connect_tcp.started host='generativelanguage.googleapis.com' port=443 local_address=None timeout=5.0 socket_options=None
+2026-11-19 16:38:31,364 [DEBUG] connect_tcp.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7f3e3ffb5a80>
+2026-11-19 16:38:31,365 [DEBUG] start_tls.started ssl_context=<truststore._api.SSLContext object at 0x7f3e4d1fd640> server_hostname='generativelanguage.googleapis.com' timeout=5.0
+2026-11-19 16:38:31,385 [DEBUG] start_tls.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7f3e3ffb5930>
+2026-11-19 16:38:31,386 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-19 16:38:31,386 [DEBUG] send_request_headers.complete
+2026-11-19 16:38:31,387 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-19 16:38:31,387 [DEBUG] send_request_body.complete
+2026-11-19 16:38:31,387 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-19 16:38:48,175 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 503, b'Service Unavailable', [(b'Vary', b'Origin'), (b'Vary', b'X-Origin'), (b'Vary', b'Referer'), (b'Content-Type', b'application/json; charset=UTF-8'), (b'Content-Encoding', b'gzip'), (b'Date', b'Thu, 19 Nov 2026 15:38:48 GMT'), (b'Server', b'scaffolding on HTTPServer2'), (b'X-XSS-Protection', b'0'), (b'X-Frame-Options', b'SAMEORIGIN'), (b'X-Content-Type-Options', b'nosniff'), (b'Server-Timing', b'gfet4t7; dur=16669'), (b'Alt-Svc', b'h3=":443"; ma=2592000,h3-29=":443"; ma=2592000'), (b'Transfer-Encoding', b'chunked')])
+2026-11-19 16:38:48,175 [INFO] HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/openai/chat/completions "HTTP/1.1 503 Service Unavailable"
+2026-11-19 16:38:48,176 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-19 16:38:48,177 [DEBUG] receive_response_body.complete
+2026-11-19 16:38:48,177 [DEBUG] response_closed.started
+2026-11-19 16:38:48,177 [DEBUG] response_closed.complete
+2026-11-19 16:38:48,177 [DEBUG] HTTP Response: POST 503
+2026-11-19 16:38:48,177 [DEBUG] request_id: None
+2026-11-19 16:38:48,177 [DEBUG] Encountered an HTTP status error: 503
+2026-11-19 16:38:48,178 [DEBUG] Re-raising status error
+2026-11-19 16:38:48,178 [WARNING] API Error 503. Waiting for 20s (attempt 1/3)...
+2026-11-19 16:39:08,202 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-19 16:39:08,204 [DEBUG] Sending HTTP Request: POST
+2026-11-19 16:39:08,204 [DEBUG] close.started
+2026-11-19 16:39:08,205 [DEBUG] close.complete
+2026-11-19 16:39:08,205 [DEBUG] connect_tcp.started host='generativelanguage.googleapis.com' port=443 local_address=None timeout=5.0 socket_options=None
+2026-11-19 16:39:08,219 [DEBUG] connect_tcp.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7f3e3ffb7640>
+2026-11-19 16:39:08,219 [DEBUG] start_tls.started ssl_context=<truststore._api.SSLContext object at 0x7f3e4d1fd640> server_hostname='generativelanguage.googleapis.com' timeout=5.0
+2026-11-19 16:39:08,256 [DEBUG] start_tls.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7f3e3ffb7610>
+2026-11-19 16:39:08,257 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-19 16:39:08,257 [DEBUG] send_request_headers.complete
+2026-11-19 16:39:08,258 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-19 16:39:08,258 [DEBUG] send_request_body.complete
+2026-11-19 16:39:08,258 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-19 16:44:39,207 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Content-Type', b'application/json'), (b'Vary', b'Origin'), (b'Vary', b'X-Origin'), (b'Vary', b'Referer'), (b'Content-Encoding', b'gzip'), (b'Date', b'Thu, 19 Nov 2026 15:44:39 GMT'), (b'Server', b'scaffolding on HTTPServer2'), (b'X-XSS-Protection', b'0'), (b'X-Frame-Options', b'SAMEORIGIN'), (b'X-Content-Type-Options', b'nosniff'), (b'Server-Timing', b'gfet4t7; dur=330861'), (b'Alt-Svc', b'h3=":443"; ma=2592000,h3-29=":443"; ma=2592000'), (b'Transfer-Encoding', b'chunked')])
+2026-11-19 16:44:39,208 [INFO] HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/openai/chat/completions "HTTP/1.1 200 OK"
+2026-11-19 16:44:39,208 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-19 16:44:39,208 [DEBUG] receive_response_body.complete
+2026-11-19 16:44:39,209 [DEBUG] response_closed.started
+2026-11-19 16:44:39,209 [DEBUG] response_closed.complete
+2026-11-19 16:44:39,209 [DEBUG] HTTP Response: POST 200
+2026-11-19 16:44:39,209 [DEBUG] request_id: None
+2026-11-19 16:44:39,209 [INFO] <APIResponse [200 OK] type=<class 'openai.types.chat.chat_completion.ChatCompletion'>>
+2026-11-19 16:44:39,215 [DEBUG] RAW API MSG -> content: None | tool_calls: [ChatCompletionMessageFunctionToolCall(id='call_7316672270783831931', function=Function(arguments='{"end_line":605,"filepath":"sympy/functions/elementary/hyperbolic.py","start_line":575}', name='read_file'), type='function', extra_content={'google': {'thought_signature': 'Eu0DCuoDAWkUfRMmZwreKJRGiokHH40zQCUc65FxEQrRwcKJPpMttuPtwOJZ4J/bZm5mAV/WopM71tXWn+hiwoVgrM0M8okbkNpiFCIJbqD2uDMLjlQhQswSBQJ9ApKsjz+1nqkYrlNdEFA95lEZ8KOoLNY4D5L1nqRKVB0snQVFPcxYd1sH3ySlfdjw+/QcpXtqTL3ts7nOrWlFpZSyPPMyrLAaSQWFSF/lzR1WCyBJCl1kE6BUFpHZ0aB4fD0oA/ND8o0/f5QVoSZiWpa3jo6U7ChFy0+sFgX0VklRwglhEzdCdX7gw7yy5aRGxIjc38Q33sMzBdbrJmF2s9xsc7n9f20Srx4Ybm+K4TzEJDTxQHndj1qoXPDqFM7di8D611aXeChyLD3UslxnRaIzSj9tmovoVfA/X1J9WvvY7uSmS74SYwOTxlkQwmaZ2R9SDtIFnhfWwGDb1KYN6ZG/kMqD+FC+ElL3PXQ24IqrFiVWciiWXRmbdtEA4Mc0ZfasRUCtKbEqV20W41ddAl+FDmOURHZna3AwzyJJD3WRW7RTMsKncF9C73hohb1hHkJm7V3dJJdvN1nDDIG0udNE0DLcs58Ho1n/kM4ycbmYc2IeBNq6c1ZMSAGHcPiVEORn8azltcomZMAtijnHNMBEcw=='}})]
+2026-11-19 16:44:39,215 [DEBUG] AgentTurn(input_tokens=3289, output_tokens=41, text='', tool_calls=[ToolCall(id='call_7316672270783831931', name='read_file', arguments={'end_line': 605, 'filepath': 'sympy/functions/elementary/hyperbolic.py', 'start_line': 575}, success=True, error_msg='')], retries=1, finish_reason='tool_calls')
+2026-11-19 16:44:39,215 [INFO] Run tool 'read_file' with args:
+{'end_line': 605, 'filepath': 'sympy/functions/elementary/hyperbolic.py', 'start_line': 575}
+
+2026-11-19 16:44:39,216 [DEBUG] Sandbox response output: {"error": "RuntimeError: "}
+2026-11-19 16:44:39,219 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-19 16:44:39,219 [DEBUG] Sending HTTP Request: POST
+2026-11-19 16:44:39,220 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-19 16:44:39,220 [DEBUG] send_request_headers.complete
+2026-11-19 16:44:39,220 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-19 16:44:39,220 [DEBUG] send_request_body.complete
+2026-11-19 16:44:39,220 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-19 16:44:39,514 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 400, b'Bad Request', [(b'Vary', b'Origin'), (b'Vary', b'X-Origin'), (b'Vary', b'Referer'), (b'Content-Type', b'application/json; charset=UTF-8'), (b'Content-Encoding', b'gzip'), (b'Date', b'Thu, 19 Nov 2026 15:44:39 GMT'), (b'Server', b'scaffolding on HTTPServer2'), (b'X-XSS-Protection', b'0'), (b'X-Frame-Options', b'SAMEORIGIN'), (b'X-Content-Type-Options', b'nosniff'), (b'Server-Timing', b'gfet4t7; dur=262'), (b'Alt-Svc', b'h3=":443"; ma=2592000,h3-29=":443"; ma=2592000'), (b'Transfer-Encoding', b'chunked')])
+2026-11-19 16:44:39,514 [INFO] HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/openai/chat/completions "HTTP/1.1 400 Bad Request"
+2026-11-19 16:44:39,514 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-19 16:44:39,514 [DEBUG] receive_response_body.complete
+2026-11-19 16:44:39,514 [DEBUG] response_closed.started
+2026-11-19 16:44:39,514 [DEBUG] response_closed.complete
+2026-11-19 16:44:39,514 [DEBUG] HTTP Response: POST 400
+2026-11-19 16:44:39,514 [DEBUG] request_id: None
+2026-11-19 16:44:39,515 [DEBUG] Encountered an HTTP status error: 400
+2026-11-19 16:44:39,515 [DEBUG] Re-raising status error
+2026-11-19 16:44:39,515 [WARNING] Native tools failed (400: Error code: 400). Switching to prompt fallback!
+2026-11-19 16:44:39,516 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-19 16:44:39,516 [DEBUG] Sending HTTP Request: POST
+2026-11-19 16:44:39,516 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-19 16:44:39,516 [DEBUG] send_request_headers.complete
+2026-11-19 16:44:39,516 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-19 16:44:39,516 [DEBUG] send_request_body.complete
+2026-11-19 16:44:39,516 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-19 16:49:08,317 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Content-Type', b'application/json'), (b'Vary', b'Origin'), (b'Vary', b'X-Origin'), (b'Vary', b'Referer'), (b'Content-Encoding', b'gzip'), (b'Date', b'Thu, 19 Nov 2026 15:49:08 GMT'), (b'Server', b'scaffolding on HTTPServer2'), (b'X-XSS-Protection', b'0'), (b'X-Frame-Options', b'SAMEORIGIN'), (b'X-Content-Type-Options', b'nosniff'), (b'Server-Timing', b'gfet4t7; dur=268743'), (b'Alt-Svc', b'h3=":443"; ma=2592000,h3-29=":443"; ma=2592000'), (b'Transfer-Encoding', b'chunked')])
+2026-11-19 16:49:08,320 [INFO] HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/openai/chat/completions "HTTP/1.1 200 OK"
+2026-11-19 16:49:08,321 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-19 16:49:08,322 [DEBUG] receive_response_body.complete
+2026-11-19 16:49:08,322 [DEBUG] response_closed.started
+2026-11-19 16:49:08,323 [DEBUG] response_closed.complete
+2026-11-19 16:49:08,323 [DEBUG] HTTP Response: POST 200
+2026-11-19 16:49:08,323 [DEBUG] request_id: None
+2026-11-19 16:49:08,323 [INFO] <APIResponse [200 OK] type=<class 'openai.types.chat.chat_completion.ChatCompletion'>>
+2026-11-19 16:49:08,326 [DEBUG] AgentTurn(input_tokens=4126, output_tokens=47, text=None, tool_calls=[ToolCall(id='call_19f062e8', name='run_command', arguments={'command': 'pwd', 'workdir': '/testbed'}, success=True, error_msg='')], retries=1, finish_reason='stop')
+2026-11-19 16:49:08,326 [INFO] Run tool 'run_command' with args:
+{'command': 'pwd', 'workdir': '/testbed'}
+
+2026-11-19 16:49:08,329 [DEBUG] Sandbox response output: {"error": "RuntimeError: "}
+2026-11-19 16:49:08,335 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-19 16:49:08,336 [DEBUG] Sending HTTP Request: POST
+2026-11-19 16:49:08,337 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-19 16:49:08,338 [DEBUG] send_request_headers.complete
+2026-11-19 16:49:08,338 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-19 16:49:08,339 [DEBUG] send_request_body.complete
+2026-11-19 16:49:08,339 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-19 16:49:11,390 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 503, b'Service Unavailable', [(b'Vary', b'Origin'), (b'Vary', b'X-Origin'), (b'Vary', b'Referer'), (b'Content-Type', b'application/json; charset=UTF-8'), (b'Content-Encoding', b'gzip'), (b'Date', b'Thu, 19 Nov 2026 15:49:11 GMT'), (b'Server', b'scaffolding on HTTPServer2'), (b'X-XSS-Protection', b'0'), (b'X-Frame-Options', b'SAMEORIGIN'), (b'X-Content-Type-Options', b'nosniff'), (b'Server-Timing', b'gfet4t7; dur=2941'), (b'Alt-Svc', b'h3=":443"; ma=2592000,h3-29=":443"; ma=2592000'), (b'Transfer-Encoding', b'chunked')])
+2026-11-19 16:49:11,391 [INFO] HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/openai/chat/completions "HTTP/1.1 503 Service Unavailable"
+2026-11-19 16:49:11,391 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-19 16:49:11,391 [DEBUG] receive_response_body.complete
+2026-11-19 16:49:11,391 [DEBUG] response_closed.started
+2026-11-19 16:49:11,391 [DEBUG] response_closed.complete
+2026-11-19 16:49:11,392 [DEBUG] HTTP Response: POST 503
+2026-11-19 16:49:11,392 [DEBUG] request_id: None
+2026-11-19 16:49:11,392 [DEBUG] Encountered an HTTP status error: 503
+2026-11-19 16:49:11,392 [DEBUG] Re-raising status error
+2026-11-19 16:49:11,392 [WARNING] API Error 503. Waiting for 20s (attempt 1/3)...
+2026-11-19 16:49:31,416 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-19 16:49:31,418 [DEBUG] Sending HTTP Request: POST
+2026-11-19 16:49:31,418 [DEBUG] close.started
+2026-11-19 16:49:31,419 [DEBUG] close.complete
+2026-11-19 16:49:31,419 [DEBUG] connect_tcp.started host='generativelanguage.googleapis.com' port=443 local_address=None timeout=5.0 socket_options=None
+2026-11-19 16:49:31,454 [DEBUG] connect_tcp.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7f3e3ff338b0>
+2026-11-19 16:49:31,455 [DEBUG] start_tls.started ssl_context=<truststore._api.SSLContext object at 0x7f3e4d1fd640> server_hostname='generativelanguage.googleapis.com' timeout=5.0
+2026-11-19 16:49:31,482 [DEBUG] start_tls.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7f3e4d1a9810>
+2026-11-19 16:49:31,482 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-19 16:49:31,483 [DEBUG] send_request_headers.complete
+2026-11-19 16:49:31,483 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-19 16:49:31,483 [DEBUG] send_request_body.complete
+2026-11-19 16:49:31,483 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-19 16:49:36,989 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 503, b'Service Unavailable', [(b'Vary', b'Origin'), (b'Vary', b'X-Origin'), (b'Vary', b'Referer'), (b'Content-Type', b'application/json; charset=UTF-8'), (b'Content-Encoding', b'gzip'), (b'Date', b'Thu, 19 Nov 2026 15:49:36 GMT'), (b'Server', b'scaffolding on HTTPServer2'), (b'X-XSS-Protection', b'0'), (b'X-Frame-Options', b'SAMEORIGIN'), (b'X-Content-Type-Options', b'nosniff'), (b'Server-Timing', b'gfet4t7; dur=5411'), (b'Alt-Svc', b'h3=":443"; ma=2592000,h3-29=":443"; ma=2592000'), (b'Transfer-Encoding', b'chunked')])
+2026-11-19 16:49:36,990 [INFO] HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/openai/chat/completions "HTTP/1.1 503 Service Unavailable"
+2026-11-19 16:49:36,990 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-19 16:49:36,991 [DEBUG] receive_response_body.complete
+2026-11-19 16:49:36,991 [DEBUG] response_closed.started
+2026-11-19 16:49:36,991 [DEBUG] response_closed.complete
+2026-11-19 16:49:36,991 [DEBUG] HTTP Response: POST 503
+2026-11-19 16:49:36,991 [DEBUG] request_id: None
+2026-11-19 16:49:36,992 [DEBUG] Encountered an HTTP status error: 503
+2026-11-19 16:49:36,992 [DEBUG] Re-raising status error
+2026-11-19 16:49:36,992 [WARNING] API Error 503. Waiting for 20s (attempt 2/3)...
+2026-11-19 16:49:57,016 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-19 16:49:57,018 [DEBUG] Sending HTTP Request: POST
+2026-11-19 16:49:57,018 [DEBUG] close.started
+2026-11-19 16:49:57,019 [DEBUG] close.complete
+2026-11-19 16:49:57,019 [DEBUG] connect_tcp.started host='generativelanguage.googleapis.com' port=443 local_address=None timeout=5.0 socket_options=None
+2026-11-19 16:49:57,044 [DEBUG] connect_tcp.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7f3e3fd80e20>
+2026-11-19 16:49:57,045 [DEBUG] start_tls.started ssl_context=<truststore._api.SSLContext object at 0x7f3e4d1fd640> server_hostname='generativelanguage.googleapis.com' timeout=5.0
+2026-11-19 16:49:57,079 [DEBUG] start_tls.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7f3e3fd81480>
+2026-11-19 16:49:57,080 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-19 16:49:57,081 [DEBUG] send_request_headers.complete
+2026-11-19 16:49:57,081 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-19 16:49:57,081 [DEBUG] send_request_body.complete
+2026-11-19 16:49:57,081 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-19 16:49:58,597 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 503, b'Service Unavailable', [(b'Vary', b'Origin'), (b'Vary', b'X-Origin'), (b'Vary', b'Referer'), (b'Content-Type', b'application/json; charset=UTF-8'), (b'Content-Encoding', b'gzip'), (b'Date', b'Thu, 19 Nov 2026 15:49:58 GMT'), (b'Server', b'scaffolding on HTTPServer2'), (b'X-XSS-Protection', b'0'), (b'X-Frame-Options', b'SAMEORIGIN'), (b'X-Content-Type-Options', b'nosniff'), (b'Server-Timing', b'gfet4t7; dur=1445'), (b'Alt-Svc', b'h3=":443"; ma=2592000,h3-29=":443"; ma=2592000'), (b'Transfer-Encoding', b'chunked')])
+2026-11-19 16:49:58,597 [INFO] HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/openai/chat/completions "HTTP/1.1 503 Service Unavailable"
+2026-11-19 16:49:58,598 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-19 16:49:58,598 [DEBUG] receive_response_body.complete
+2026-11-19 16:49:58,599 [DEBUG] response_closed.started
+2026-11-19 16:49:58,599 [DEBUG] response_closed.complete
+2026-11-19 16:49:58,599 [DEBUG] HTTP Response: POST 503
+2026-11-19 16:49:58,599 [DEBUG] request_id: None
+2026-11-19 16:49:58,599 [DEBUG] Encountered an HTTP status error: 503
+2026-11-19 16:49:58,599 [DEBUG] Re-raising status error
+2026-11-19 16:49:58,600 [WARNING] API Error 503. Waiting for 20s (attempt 3/3)...
+2026-11-19 16:50:18,623 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-19 16:50:18,624 [DEBUG] Sending HTTP Request: POST
+2026-11-19 16:50:18,625 [DEBUG] close.started
+2026-11-19 16:50:18,625 [DEBUG] close.complete
+2026-11-19 16:50:18,625 [DEBUG] connect_tcp.started host='generativelanguage.googleapis.com' port=443 local_address=None timeout=5.0 socket_options=None
+2026-11-19 16:50:18,639 [DEBUG] connect_tcp.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7f3e3fdc5f30>
+2026-11-19 16:50:18,640 [DEBUG] start_tls.started ssl_context=<truststore._api.SSLContext object at 0x7f3e4d1fd640> server_hostname='generativelanguage.googleapis.com' timeout=5.0
+2026-11-19 16:50:18,667 [DEBUG] start_tls.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7f3e3fdc5f00>
+2026-11-19 16:50:18,668 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-19 16:50:18,668 [DEBUG] send_request_headers.complete
+2026-11-19 16:50:18,668 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-19 16:50:18,669 [DEBUG] send_request_body.complete
+2026-11-19 16:50:18,669 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-19 16:50:20,919 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 503, b'Service Unavailable', [(b'Vary', b'Origin'), (b'Vary', b'X-Origin'), (b'Vary', b'Referer'), (b'Content-Type', b'application/json; charset=UTF-8'), (b'Content-Encoding', b'gzip'), (b'Date', b'Thu, 19 Nov 2026 15:50:20 GMT'), (b'Server', b'scaffolding on HTTPServer2'), (b'X-XSS-Protection', b'0'), (b'X-Frame-Options', b'SAMEORIGIN'), (b'X-Content-Type-Options', b'nosniff'), (b'Server-Timing', b'gfet4t7; dur=2207'), (b'Alt-Svc', b'h3=":443"; ma=2592000,h3-29=":443"; ma=2592000'), (b'Transfer-Encoding', b'chunked')])
+2026-11-19 16:50:20,919 [INFO] HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/openai/chat/completions "HTTP/1.1 503 Service Unavailable"
+2026-11-19 16:50:20,919 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-19 16:50:20,920 [DEBUG] receive_response_body.complete
+2026-11-19 16:50:20,920 [DEBUG] response_closed.started
+2026-11-19 16:50:20,920 [DEBUG] response_closed.complete
+2026-11-19 16:50:20,920 [DEBUG] HTTP Response: POST 503
+2026-11-19 16:50:20,920 [DEBUG] request_id: None
+2026-11-19 16:50:20,920 [DEBUG] Encountered an HTTP status error: 503
+2026-11-19 16:50:20,920 [DEBUG] Re-raising status error
+2026-11-19 16:50:20,920 [WARNING] API Error 503. Rotating key immediately...
+2026-11-19 16:50:20,920 [INFO] Permutting to the next API key
+2026-11-19 16:50:20,923 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-19 16:50:20,923 [DEBUG] Sending HTTP Request: POST
+2026-11-19 16:50:20,924 [DEBUG] connect_tcp.started host='generativelanguage.googleapis.com' port=443 local_address=None timeout=5.0 socket_options=None
+2026-11-19 16:50:20,934 [DEBUG] connect_tcp.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7f3e3fdc7160>
+2026-11-19 16:50:20,935 [DEBUG] start_tls.started ssl_context=<truststore._api.SSLContext object at 0x7f3e4c89f940> server_hostname='generativelanguage.googleapis.com' timeout=5.0
+2026-11-19 16:50:21,007 [DEBUG] start_tls.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7f3e3fdc7190>
+2026-11-19 16:50:21,007 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-19 16:50:21,007 [DEBUG] send_request_headers.complete
+2026-11-19 16:50:21,007 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-19 16:50:21,007 [DEBUG] send_request_body.complete
+2026-11-19 16:50:21,007 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-19 16:54:31,187 [DEBUG] receive_response_headers.failed exception=SystemExit(130)
+2026-11-19 16:54:31,188 [DEBUG] response_closed.started
+2026-11-19 16:54:31,188 [DEBUG] response_closed.complete
+2026-11-19 16:54:31,239 [DEBUG] close.started
+2026-11-19 16:54:31,239 [DEBUG] close.complete
