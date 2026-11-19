@@ -256,14 +256,10 @@ class Orchestrator:
                             result.messages.append(toolcall_log)
                             result.tool_logs.append(output)
 
-                            if tc.name == "final_answer" and sandbox_res.get("success") == True:
+                            if sandbox_res.get("success") and "final_answer" in sandbox_res:
                                 result.solved = True
-                                if isinstance(args, dict):
-                                    raw_code = args.get("code") or args.get("solution") or args.get("answer") or ""
-                                else:
-                                    raw_code = str(args)
-                                raw_code = re.sub(r"^```(?:python)?\n|\n```$", "", raw_code.strip())
-                                result.final_output = raw_code
+                                result.final_output = sandbox_res["final_answer"]
+                                break
 
                         current_step_metric.sandbox_input = json.dumps(raw_sb_input)
                         current_step_metric.sandbox_output = json.dumps(raw_sb_output)
