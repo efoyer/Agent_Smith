@@ -134,13 +134,14 @@ class Orchestrator:
                     http_cli = HttpLLMClient(URL, key_manager, model_name)
 
                     remaining_out_budget = max_output_tokens
+                    remaining_in_budget = max_input_tokens
 
                     for i in range(max_iter):
 
                         est_input_tokens = self.estimate_messages_tokens(result.messages, http_cli.char_to_token_ratio)
                         logger.debug(f"Char to token ratio: {http_cli.char_to_token_ratio}")
                         logger.debug(f"Estimated input token: {est_input_tokens}")
-                        if max_input_tokens <= est_input_tokens:
+                        if remaining_in_budget <= est_input_tokens:
                             raise self.AgentLoopError(f"Agent loop stopped before reaching max input tokens ({est_input_tokens} >= {max_input_tokens}). Partial solution outputed.")
 
                         request_start = time.perf_counter_ns()
@@ -186,6 +187,12 @@ class Orchestrator:
                                         "passing your Python code in the `code` argument."
                                     )
                                 })
+
+                        remaining_in_budget -= turn.input_tokens
+                        remaining_out_budget -= turn.output_tokens
+
+                        if current_step_metric.output_tokens <= max_output_tokens * 0.02:
+                            raise self.AgentLoopError(f"Agent loop stopped before reaching max output tokens ({current_step_metric.output_tokens} >= {max_output_tokens}). Partial solution outputed.")
 
                         current_step_metric = StepMetrics(
                             step=i + 1,
@@ -256,7 +263,7 @@ class Orchestrator:
                             result.messages.append(toolcall_log)
                             result.tool_logs.append(output)
 
-                            if sandbox_res.get("success") and "final_answer" in sandbox_res:
+                            if sandbox_res.get("success") and "final_answer" in sandbox_res and tc.name == "final_answer":
                                 result.solved = True
                                 result.final_output = sandbox_res["final_answer"]
                                 break
@@ -269,9 +276,6 @@ class Orchestrator:
 
                         if i == max_iter - 1:
                             raise self.AgentLoopError(f"Max iter reached ({max_iter}). Partial solution outputted.")
-
-                        if current_step_metric.output_tokens >= max_output_tokens * 0.98:
-                            raise self.AgentLoopError(f"Agent loop stopped before reaching max output tokens ({current_step_metric.output_tokens} >= {max_output_tokens}). Partial solution outputed.")
 
         except (KeyboardInterrupt, SystemExit):
             raise

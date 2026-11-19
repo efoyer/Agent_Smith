@@ -59,11 +59,11 @@ def parse_args(argv=None):
     return parser.parse_args(argv)
 
 
-def _configure_logging():
+def _configure_logging(benchmark: str, model_name: str, task: str):
     """Keep CLI diagnostics available even when the log directory is unwritable."""
     handlers = [logging.StreamHandler(sys.stderr)]
     try:
-        log_directory = ROOT / "agent_logs"
+        log_directory = ROOT / "agent_logs" / benchmark / model_name / task
         log_directory.mkdir(parents=True, exist_ok=True)
         filename = f"agent_session_{datetime.now():%Y-%m-%d_%H-%M-%S_%f}.log"
         handlers.append(logging.FileHandler(log_directory / filename, encoding="utf-8"))
@@ -91,7 +91,6 @@ def _run_agent_cli(benchmark, solver, argv=None) -> int:
     time_limit = TASK_TIMEOUT_SECONDS[benchmark]
     deadline = start_time + time_limit
     args = parse_args(argv)
-    _configure_logging()
     try:
         from model import MBPPTaskInput, SWEBenchTaskInput, SolutionOutput
     except ImportError as exc:
@@ -175,6 +174,7 @@ def run_task(task, model_name, provider_url, agent, command, max_iter, max_input
              max_output_tokens, timeout, *, deadline=None):
     from orchestrator import Agent, Orchestrator
 
+    _configure_logging(str(agent), str(model_name), str(task.task_id) if agent == Agent.mbpp else task.instance_id)
     user_prompt = (
         task.model_dump_json(indent=2)
         + "\nVerify the solution with the MCP tools before calling final_answer."
