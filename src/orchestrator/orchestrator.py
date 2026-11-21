@@ -48,7 +48,7 @@ class Orchestrator:
         def _watch(self):
             start = time.monotonic()
             while not self._stop_event.is_set():
-                if time.monotonic() - start >= self.timeout:
+                if time.monotonic() - start >= (self.timeout * 0.98):
                     self.expired = True
                     _thread.interrupt_main()
                     break
@@ -80,7 +80,7 @@ class Orchestrator:
 4. First, call your testing tool (`run_tests` or `run_python_code`) to verify all assertions pass.
 5. Once verified, you MUST call the `final_answer` tool with your raw Python code (no markdown backticks, no assertions, no explanations).""")
 
-        self.swe_bench_system_prompt = dedent("""\
+        self.swebench_system_prompt = dedent("""\
             You are an autonomous SWE-bench agent resolving a GitHub issue.
             RULES:
 1. NEVER reply with plain text solutions. Every response MUST invoke a tool.
@@ -162,7 +162,7 @@ class Orchestrator:
                             raise self.AgentLoopError(
                                 f"Agent loop stopped before reaching max input tokens ({est_input_tokens} >= {remaining_in_budget})."
                             )
-
+                        logger.debug(f"Remaining Output budget: {remaining_out_budget}")
                         if remaining_out_budget <= 0:
                             raise self.AgentLoopError(
                                 f"Agent loop stopped: output token budget exhausted ({max_output_tokens})."

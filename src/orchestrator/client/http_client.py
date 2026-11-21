@@ -65,7 +65,7 @@ class ServerUnreachableError(Exception):
 
 class HttpLLMClient:
 
-    def __init__(self, base_url: str, key_manager: KeyManager, model: str, buffer_time: int = 20):
+    def __init__(self, base_url: str, key_manager: KeyManager, model: str, buffer_time: int = 10):
         self.base_url = base_url
         self.key_manager = key_manager
         self.api_key = self.key_manager.get_key()
@@ -184,12 +184,23 @@ class HttpLLMClient:
         total_retries: int,
     ) -> AgentTurn:
         """Mode A: Standard API Tools."""
-        raw_response = self.client.chat.completions.with_raw_response.create(
-            model=self.model,
-            messages=messages,
-            tools=tools_schema,
-            max_tokens=max_output_tokens,
-        )
+
+        kwargs = {
+            "model": self.model,
+            "messages": messages,
+            "tools": tools_schema,
+            "max_tokens": max_output_tokens,
+        }
+
+        model_lower = self.model.lower()
+        if "gemma-4" in model_lower:
+            kwargs["reasoning_effort"] = "minimal"
+        elif "gemini" in model_lower and "pro" not in model_lower:
+            kwargs["reasoning_effort"] = "none"
+        elif "gemini" in model_lower:
+            kwargs["reasoning_effort"] = "low"
+
+        raw_response = self.client.chat.completions.with_raw_response.create(**kwargs)
         logger.info(raw_response)
 
         response = raw_response.parse()
@@ -275,12 +286,22 @@ class HttpLLMClient:
         """Mode B: Compatible with 100% of models (injects tools as plain text into the prompt)."""
         fallback_messages = self._convert_messages_for_fallback(messages, tools_schema)
 
-        raw_response = self.client.chat.completions.with_raw_response.create(
-            model=self.model,
-            messages=fallback_messages,
-            max_tokens=max_output_tokens,
-            stop=["</tool_call>", "</function>", "</invoke>"],
-        )
+        kwargs = {
+            "model": self.model,
+            "messages": fallback_messages,
+            "tools": tools_schema,
+            "max_tokens": max_output_tokens,
+        }
+
+        model_lower = self.model.lower()
+        if "gemma-4" in model_lower:
+            kwargs["reasoning_effort"] = "minimal"
+        elif "gemini" in model_lower and "pro" not in model_lower:
+            kwargs["reasoning_effort"] = "none"
+        elif "gemini" in model_lower:
+            kwargs["reasoning_effort"] = "low"
+
+        raw_response = self.client.chat.completions.with_raw_response.create(**kwargs)
         logger.info(raw_response)
 
         response = raw_response.parse()
