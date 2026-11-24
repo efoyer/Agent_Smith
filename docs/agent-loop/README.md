@@ -137,4 +137,4 @@ These points describe the checked-in source, not hypothetical benchmark results:
 - Completion detection currently requires the outer tool-call name to be `final_answer`. Calling `final_answer()` from inside `run_python_code` returns a captured answer from the sandbox, but that branch does not mark the orchestrator result as solved.
 - Some required response formats and feedback cases are only partially covered, as described above.
 
-These issues should be corrected and exercised with real tasks before filling the [benchmark report](../../BENCHMARK_REPORT.md). The documentation does not modify runtime code.
+These issues should be corrected and exercised with real tasks before collecting further results from this source version. The [benchmark report](../../BENCHMARK_REPORT.md) analyzes historical artifacts whose agent source revision is not recorded. The documentation does not modify runtime code.
