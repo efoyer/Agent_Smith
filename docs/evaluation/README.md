@@ -196,7 +196,7 @@ The subject requires the backing solution JSON files in the repository for the r
 
 ## Results and analysis
 
-<!-- To be completed with actual benchmark results and analysis. The root report and README contain matching reserved sections. -->
+The [benchmark report](../../BENCHMARK_REPORT.md) analyzes the 15 retained SWE-bench runs: five models, two API providers, and the same three SymPy tasks. The [project README](../../README.md#benchmark-results-and-analysis) summarizes their measured usage and agent completion counts. External moulinette verdicts are unavailable, and a controlled same-model, same-task ablation remains to be run. Consult the report for evidence links and the exact missing comparisons.
 
 ## Local verification scope
 
@@ -206,4 +206,4 @@ The committed test suite can be run with:
 uv run python -m unittest discover -s tests -v
 ```
 
-It focuses on SWE-bench symbol-search behavior. Full project validation additionally requires real agent runs, MCP checks over both transports, sandbox security checks, Docker cleanup checks, external solution validation, and measured model comparisons. Prepared documentation and empty report sections are not evidence that those checks have passed.
+It focuses on SWE-bench symbol-search behavior. Full project validation additionally requires real agent runs, MCP checks over both transports, sandbox security checks, Docker cleanup checks, external solution validation, and measured model comparisons. The retained benchmark traces cover historical runs; they do not establish that all of these checks pass on the current source.
