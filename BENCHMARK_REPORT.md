@@ -2,11 +2,11 @@
 
 [Project README](README.md) · [Benchmark methodology](docs/evaluation/README.md#model-comparison-protocol)
 
-This report uses the **15 saved runs: five models, two API providers, and the same three tasks** under `agent_logs/Agent.swebench/`. Recorded solution timestamps span November 19–21, 2026. Every measurement below comes from the retained JSON files or their sibling session logs; aggregates are calculated from those measurements. No new benchmark was run to write this report.
+This report uses the **15 saved runs: five models, two API providers, and the same three tasks** under `agent_logs/Agent.swebench/`. Recorded solution timestamps span November 19–21, 2026. Every measurement below comes from the retained JSON files, sibling session logs, or moulinette validation outputs in `stdout.txt`; aggregates are calculated from those measurements. No new benchmark was run to write this report.
 
-**Correctness limitation:** `success` records whether the agent submitted a solution, not an external moulinette verdict. No separate moulinette validation result was found in the retained artifacts. Consequently, this report measures agent completion and observed tests, and does not claim an externally validated solve rate. The controlled ablation is also missing; Section 5 specifies the remaining runs.
+**Correctness evidence:** each of the 15 runs has a retained moulinette `stdout.txt`. Its `FINAL RESULT` block provides separate `Correctness`, `Metrics`, and `Overall` verdicts. The moulinette validates **11/15 solutions** and reports **15/15 metric checks VALID**. The JSON `success` field remains the agent's completion claim, recorded separately from the evaluator verdict. The controlled ablation is still missing; Section 5 specifies the remaining runs.
 
-The format follows the six required sections in subject V.7. The model/provider/task coverage and backing files are present, but **the benchmark requirement is not fully satisfied until a controlled ablation has been run**. Missing correctness verdicts and unobservable intermediary measurements are stated explicitly.
+The format follows the six required sections in subject V.7. The model/provider/task coverage and backing files are present, but **the benchmark requirement is not fully satisfied until a controlled ablation has been run**. Moulinette verdicts are now included for every run; unobservable intermediary measurements remain stated explicitly.
 
 - [1. Setup](#1-setup)
 - [2. Results table](#2-results-table)
@@ -65,45 +65,73 @@ The required SWE-bench hard limits are:
 
 > Thinking/reasoning tokens (when used by reasoning models) count toward the limit just like all other tokens.
 
-These are the evaluation contract, not budgets that reset at each request. All saved aggregate counters satisfy the numeric limits. Three errors explicitly confirm termination at 30 iterations; Gemini-20916 submits at iteration 30 without an iteration-limit error. The solution files do not store the full launch command, effective token-budget parameters, a run-specific source revision, or a separate reasoning-token ledger. Thus the artifacts support a check of recorded usage, not independent certification of all enforcement or complete reasoning-token accounting. No reasoning-token amount or monetary price is inferred.
+These are the evaluation contract, not budgets that reset at each request. All saved aggregate counters satisfy the numeric limits, and all 15 moulinette outputs independently report `Metrics: VALID` against these same limits. Three errors explicitly confirm termination at 30 iterations; Gemini-20916 submits at iteration 30 without an iteration-limit error. The solution files do not store the full launch command, effective token-budget parameters, a run-specific source revision, or a separate reasoning-token ledger. Thus the artifacts support a check of recorded usage, not independent certification of all enforcement or complete reasoning-token accounting. No reasoning-token amount or monetary price is inferred.
 
 The recorded prompts describe a Python sandbox with a 30-second code timeout and 512 MiB virtual memory, and MCP calls with a separate 120-second timeout. These tool limits are distinct from the 900-second task budget. Runs also encounter different interpreter/dependency problems and API retry waits. Prompt differences and observed retry policy changes are documented in Section 5; this is not a perfectly controlled comparison.
 
 ## 2. Results table
 
-“Pass” and “Fail” below mean **agent-reported completion only**, taken directly from `success`; externally validated Pass/Fail is **unavailable for every run**. `iterations`, token totals, elapsed time, and `error` are copied from the top-level JSON fields. Wall-clock values retain the stored numeric precision. `null` means JSON null.
+Pass/Fail is taken from the moulinette's final `Overall` verdict in each sibling `stdout.txt`. In these artifacts, `Overall` agrees with `Correctness` because every run has `Metrics: VALID`. The agent's top-level JSON `success` is a separate column. `iterations`, token totals, elapsed time, and `error` are copied from the solution JSON; wall-clock values retain the stored numeric precision. `null` means JSON null.
 
-| Run / evidence | Agent Pass/Fail (`success`) | Iterations | Input tokens | Output tokens | Wall-clock (s) | Exact `error` | Budget observation |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| [ERNIE-13480](#evidence-ernie-13480) | Pass (`true`) | 11 | 78164 | 1452 | 135.63869541199892 | `null` | Within recorded limits |
-| [ERNIE-18189](#evidence-ernie-18189) | Pass (`true`) | 10 | 70031 | 2298 | 134.85306995300016 | `null` | Within recorded limits |
-| [ERNIE-20916](#evidence-ernie-20916) | Pass (`true`) | 8 | 71807 | 3892 | 123.99891602699972 | `null` | Within recorded limits |
-| [Gemini-13480](#evidence-gemini-13480) | Pass (`true`) | 25 | 209531 | 1851 | 285.043364000001 | `null` | Within recorded limits |
-| [Gemini-18189](#evidence-gemini-18189) | Pass (`true`) | 14 | 123866 | 2038 | 539.9997974069993 | `null` | Within recorded limits |
-| [Gemini-20916](#evidence-gemini-20916) | Pass (`true`) | 30 | 284591 | 3895 | 223.1276139290003 | `null` | At iteration ceiling; submitted |
-| [Gemma-13480](#evidence-gemma-13480) | Pass (`true`) | 18 | 150378 | 960 | 798.822076342 | `null` | Within recorded limits |
-| [Gemma-18189](#evidence-gemma-18189) | Pass (`true`) | 13 | 122411 | 1171 | 462.84228663500016 | `null` | Within recorded limits |
-| [Gemma-20916](#evidence-gemma-20916) | Fail (`false`) | 30 | 248707 | 2308 | 845.0326803710004 | `Max iter reached (30). Partial solution outputted.` | Max iter reached |
-| [Ling-13480](#evidence-ling-13480) | Pass (`true`) | 12 | 113547 | 2339 | 422.64265173299987 | `null` | Within recorded limits |
-| [Ling-18189](#evidence-ling-18189) | Pass (`true`) | 11 | 82652 | 1637 | 613.270102769 | `null` | Within recorded limits |
-| [Ling-20916](#evidence-ling-20916) | Pass (`true`) | 16 | 170540 | 6968 | 558.3834469150006 | `null` | Within recorded limits |
-| [Nemotron-13480](#evidence-nemotron-13480) | Fail (`false`) | 30 | 234006 | 2912 | 196.71068257299976 | `Max iter reached (30). Partial solution outputted.` | Max iter reached |
-| [Nemotron-18189](#evidence-nemotron-18189) | Pass (`true`) | 28 | 281349 | 4824 | 212.1817275149997 | `null` | Within recorded limits |
-| [Nemotron-20916](#evidence-nemotron-20916) | Fail (`false`) | 30 | 288005 | 9538 | 215.96035276400016 | `Max iter reached (30). Partial solution outputted.` | Max iter reached |
+| Run / evidence | Moulinette Pass/Fail | Agent `success` | Iterations | Input tokens | Output tokens | Wall-clock (s) | Exact `error` | Budget observation |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [ERNIE-13480](#evidence-ernie-13480) | Pass | `true` | 11 | 78164 | 1452 | 135.63869541199892 | `null` | Within recorded limits |
+| [ERNIE-18189](#evidence-ernie-18189) | Pass | `true` | 10 | 70031 | 2298 | 134.85306995300016 | `null` | Within recorded limits |
+| [ERNIE-20916](#evidence-ernie-20916) | Pass | `true` | 8 | 71807 | 3892 | 123.99891602699972 | `null` | Within recorded limits |
+| [Gemini-13480](#evidence-gemini-13480) | Pass | `true` | 25 | 209531 | 1851 | 285.043364000001 | `null` | Within recorded limits |
+| [Gemini-18189](#evidence-gemini-18189) | Pass | `true` | 14 | 123866 | 2038 | 539.9997974069993 | `null` | Within recorded limits |
+| [Gemini-20916](#evidence-gemini-20916) | Fail | `true` | 30 | 284591 | 3895 | 223.1276139290003 | `null` | At iteration ceiling; submitted |
+| [Gemma-13480](#evidence-gemma-13480) | Pass | `true` | 18 | 150378 | 960 | 798.822076342 | `null` | Within recorded limits |
+| [Gemma-18189](#evidence-gemma-18189) | Pass | `true` | 13 | 122411 | 1171 | 462.84228663500016 | `null` | Within recorded limits |
+| [Gemma-20916](#evidence-gemma-20916) | Fail | `false` | 30 | 248707 | 2308 | 845.0326803710004 | `Max iter reached (30). Partial solution outputted.` | Max iter reached |
+| [Ling-13480](#evidence-ling-13480) | Pass | `true` | 12 | 113547 | 2339 | 422.64265173299987 | `null` | Within recorded limits |
+| [Ling-18189](#evidence-ling-18189) | Pass | `true` | 11 | 82652 | 1637 | 613.270102769 | `null` | Within recorded limits |
+| [Ling-20916](#evidence-ling-20916) | Pass | `true` | 16 | 170540 | 6968 | 558.3834469150006 | `null` | Within recorded limits |
+| [Nemotron-13480](#evidence-nemotron-13480) | Fail | `false` | 30 | 234006 | 2912 | 196.71068257299976 | `Max iter reached (30). Partial solution outputted.` | Max iter reached |
+| [Nemotron-18189](#evidence-nemotron-18189) | Pass | `true` | 28 | 281349 | 4824 | 212.1817275149997 | `null` | Within recorded limits |
+| [Nemotron-20916](#evidence-nemotron-20916) | Fail | `false` | 30 | 288005 | 9538 | 215.96035276400016 | `Max iter reached (30). Partial solution outputted.` | Max iter reached |
 
 ### Aggregates over the same three tasks
 
-Totals include failed runs. Completion rate is `count(success == true) / 3`, not a validated solve rate. Derived percentages are rounded to two decimal places and total times to three.
+Totals include failed runs. Validated solve rate is `count(moulinette Overall == PASSED) / 3`; agent completion is `count(success == true) / 3`. Derived percentages are rounded to two decimal places and total times to three.
 
-| Model | Agent completion | Iterations total | Input tokens total | Output tokens total | Wall-clock total (s) |
-| --- | --- | --- | --- | --- | --- |
-| ERNIE | 3/3 (100.00%) | 29 | 220002 | 7642 | 394.491 |
-| Gemini | 3/3 (100.00%) | 69 | 617988 | 7784 | 1048.171 |
-| Gemma | 2/3 (66.67%) | 61 | 521496 | 4439 | 2106.697 |
-| Ling | 3/3 (100.00%) | 39 | 366739 | 10944 | 1594.296 |
-| Nemotron | 1/3 (33.33%) | 88 | 803360 | 17274 | 624.853 |
+| Model | Moulinette solve rate | Agent completion | Iterations total | Input tokens total | Output tokens total | Wall-clock total (s) |
+| --- | --- | --- | --- | --- | --- | --- |
+| ERNIE | 3/3 (100.00%) | 3/3 (100.00%) | 29 | 220002 | 7642 | 394.491 |
+| Gemini | 2/3 (66.67%) | 3/3 (100.00%) | 69 | 617988 | 7784 | 1048.171 |
+| Gemma | 2/3 (66.67%) | 2/3 (66.67%) | 61 | 521496 | 4439 | 2106.697 |
+| Ling | 3/3 (100.00%) | 3/3 (100.00%) | 39 | 366739 | 10944 | 1594.296 |
+| Nemotron | 1/3 (33.33%) | 1/3 (33.33%) | 88 | 803360 | 17274 | 624.853 |
 
-A low token count does not establish correctness: Gemini-20916 has a failing retained test suite despite `success=true`, and Nemotron-18189 submits after a suite reporting failures. Conversely, Nemotron-20916 reaches passing targeted tests but never calls `final_answer`; its saved `solution` is empty. These distinctions are essential when interpreting the completion column.
+Gemini-20916 is the only run whose `success=true` claim disagrees with the moulinette verdict. Its validation output reports a failed patch application (`Hunk #1 FAILED at 20`), a failing `test_super_sub` assertion for `w𝟙`, `RESOLVED_NO`, and `Overall: FAILED`. The failed application means the evaluator's test failure cannot be attributed solely to the intended regex change. Gemma-20916, Nemotron-13480, and Nemotron-20916 have empty submitted patches; the validator reports `Solution doesn't look like a git patch` and fails correctness. These are task failures even though their metric checks are valid.
+
+Nemotron-18189 illustrates the opposite distinction: its local pytest runs contain failures, but the moulinette's task evaluation reports 43 passed, 1 skipped, 2 expected to fail, `RESOLVED_FULL`, and `Overall: PASSED`. Its task verdict is therefore Pass. Nemotron-20916 reaches passing targeted local tests but never submits a patch, and is correctly counted as Fail.
+
+### Moulinette validation details
+
+Each `stdout.txt` is paired with the solution in the same directory. Its `Task ID`, `Benchmark`, `Success claimed`, iteration count, and input/output totals match the solution JSON; its displayed task time matches `total_time_seconds` rounded to one decimal place. This verifies the available identity and counter correspondence. All final metric verdicts are `VALID`; the final correctness and overall verdicts agree for all runs.
+
+The evaluator's `Runtime` below is the separately recorded validation duration, **not the agent's wall-clock time** in the results table. `N/A` means the evaluator rejected the empty/non-patch solution before a test run and did not emit a runtime, resolution status, or test summary. Test summaries are copied from the evaluator output, preserving its expected failures and skips.
+
+| Run | Resolution status | Validation runtime (s) | Exact test summary |
+| --- | --- | --- | --- |
+| [ERNIE-13480](#evidence-ernie-13480) | `RESOLVED_FULL` | 7.2 | 45 passed, in 4.58 seconds |
+| [ERNIE-18189](#evidence-ernie-18189) | `RESOLVED_FULL` | 21.1 | 43 passed, 1 skipped, 2 expected to fail, in 18.90 seconds |
+| [ERNIE-20916](#evidence-ernie-20916) | `RESOLVED_FULL` | 2.5 | 2 passed, 1 expected to fail, in 0.06 seconds |
+| [Gemini-13480](#evidence-gemini-13480) | `RESOLVED_FULL` | 5.6 | 45 passed, in 3.38 seconds |
+| [Gemini-18189](#evidence-gemini-18189) | `RESOLVED_FULL` | 19.8 | 43 passed, 1 skipped, 2 expected to fail, in 17.50 seconds |
+| [Gemini-20916](#evidence-gemini-20916) | `RESOLVED_NO` | 2.2 | 1 passed, 1 failed, 1 expected to fail, in 0.06 seconds |
+| [Gemma-13480](#evidence-gemma-13480) | `RESOLVED_FULL` | 7.5 | 45 passed, in 4.84 seconds |
+| [Gemma-18189](#evidence-gemma-18189) | `RESOLVED_FULL` | 20.9 | 43 passed, 1 skipped, 2 expected to fail, in 17.94 seconds |
+| [Gemma-20916](#evidence-gemma-20916) | N/A | N/A | N/A — rejected before tests |
+| [Ling-13480](#evidence-ling-13480) | `RESOLVED_FULL` | 7.3 | 45 passed, in 4.96 seconds |
+| [Ling-18189](#evidence-ling-18189) | `RESOLVED_FULL` | 19.8 | 43 passed, 1 skipped, 2 expected to fail, in 17.57 seconds |
+| [Ling-20916](#evidence-ling-20916) | `RESOLVED_FULL` | 2.0 | 2 passed, 1 expected to fail, in 0.07 seconds |
+| [Nemotron-13480](#evidence-nemotron-13480) | N/A | N/A | N/A — rejected before tests |
+| [Nemotron-18189](#evidence-nemotron-18189) | `RESOLVED_FULL` | 18.2 | 43 passed, 1 skipped, 2 expected to fail, in 15.74 seconds |
+| [Nemotron-20916](#evidence-nemotron-20916) | N/A | N/A | N/A — rejected before tests |
+
+These final validation summaries cannot identify the iteration at which the agent first passed tests. In particular, they do not fill gaps caused by truncated in-agent outputs in Section 4. They validate the submitted patch in a separate evaluation run.
 
 ## 3. Provider reliability
 
@@ -219,11 +247,11 @@ A comparable count of unexpected failing tests on the unmodified task is usually
 | [Nemotron-18189](#evidence-nemotron-18189) | No suite failure-count decrease: 2 failed, 44 passed at 17 and 27. Reproduction comparisons change from unequal sets at 8 to both expected sets at 10. |
 | [Nemotron-20916](#evidence-nemotron-20916) | N/O: no pre-edit suite failure count; targeted suite passes at 29. |
 
-ERNIE and Ling inspect the eventual patch file at the start and generally submit after a final check and patch retrieval. Gemini spends substantial effort on interpreter compatibility for 13480, reaching the relevant source only at step 15; its submitted patch excludes those compatibility edits, so its local environment and the patch alone are different artifacts. Gemini's Unicode task demonstrates submission despite visible failures.
+ERNIE and Ling inspect the eventual patch file at the start and generally submit after a final check and patch retrieval. Gemini spends substantial effort on interpreter compatibility for 13480, reaching the relevant source only at step 15; its submitted patch excludes those compatibility edits, so its local environment and the patch alone are different artifacts. The separate moulinette run nevertheless validates the submitted patch on 13480. Gemini's Unicode task demonstrates submission despite visible failures and is also rejected by the moulinette.
 
 Ling's nine-cycle gap on 20916 is not simply wasted work: its first passing subset misses a broader regression. The broader suite finds one failure at step 9, then passes at 13 after the regex is tightened at 11; it submits at 16. Relative to the first broader-suite pass at 13 there are two intervening cycles; relative to the final targeted pass at 14 there is one. This is useful additional validation, even though the first-subset metric is large.
 
-Gemma's 20916 trace repeats successful regex/printing probes without running a suite or submitting. Nemotron spends many iterations repairing its execution environment on 13480 and analyzing Unicode cases on 20916; on the latter it reaches passing targeted tests but fails to submit. Fast API responses alone therefore do not ensure efficient end-to-end task completion.
+The moulinette validates Gemma-13480 and Gemma-18189, even though their in-agent suite summaries are truncated; their first-passing-iteration metrics remain unobservable. Gemma's 20916 trace repeats successful regex/printing probes without running a suite or submitting. Nemotron spends many iterations repairing its execution environment on 13480 and analyzing Unicode cases on 20916; on the latter it reaches passing targeted tests but fails to submit. Fast API responses alone therefore do not ensure efficient end-to-end task completion.
 
 ## 5. Ablation study
 
@@ -254,25 +282,25 @@ Those are the missing counterparts in the existing artifact matrix. Because the 
 
 ## 6. Conclusions
 
-**Provisional pipeline choice: ERNIE through OpenRouter as the primary candidate, with Ling as a verification-oriented alternative.** This is a recommendation from these artifacts, not evidence that the repository has already deployed this pipeline or that either model has passed external evaluation.
+**Pipeline recommendation: ERNIE through OpenRouter as the primary model, with Ling as an alternative.** Both have **3/3 moulinette-validated passes**, including valid metric checks. This recommendation follows the retained evaluations; it does not claim that the repository has already deployed the pipeline. The missing controlled ablation and narrow task sample still limit generalization.
 
-ERNIE has three agent completions with 29 total iterations, 220,002 input tokens, 7,642 output tokens, and 394.491 seconds over the three tasks. It uses the fewest total iterations and input tokens, and the least total wall-clock time among the models completing all three. It also has retained passing suite summaries on every task. The 401/429 errors and 61.70% attempt-level availability remain a practical reliability cost. On 13480 its failed manual regression-patch application causes extra work, although step 10 subsequently inserts the assertions and passes the suite.
+ERNIE uses 29 total iterations, 220,002 input tokens, 7,642 output tokens, and 394.491 seconds over the three tasks. It achieves the same validated solve rate as Ling with fewer iterations, less input/output usage, and a shorter total time. The 401/429 errors and 61.70% attempt-level availability remain a practical reliability cost. On 13480 its failed manual regression-patch application causes extra work, although step 10 subsequently inserts the assertions and passes the suite; the final patch also passes the separate moulinette run.
 
-Ling also completes all three, uses fewer input tokens than Gemini, and its Unicode trace demonstrates broader regression detection and correction. Its total time is 1,594.296 seconds, with 116 retries and 25.16% observed availability; it is a slower alternative under this benchmark's key/rate-limit conditions. Its mixed prompts mean its aggregate is not a clean same-prompt comparison with ERNIE.
+Ling has 3/3 validated passes, and its Unicode trace demonstrates broader regression detection and correction. Its total time is 1,594.296 seconds, with 116 retries and 25.16% observed availability; it is a slower alternative under this benchmark's key/rate-limit conditions. Its mixed prompts mean its aggregate is not a clean same-prompt comparison with ERNIE.
 
-Gemini is the available candidate on a second API provider if provider diversity is required, but should remain behind a correctness gate: it uses 617,988 input tokens and 69 iterations, and its Unicode submission follows persistent failing tests. Its 3/3 completion count cannot justify calling it a 3/3 solver. An independent Google fallback with demonstrated correctness on all three tasks is not established by these logs.
+Gemini and Gemma each have **2/3 validated passes**, on 13480 and 18189. If provider diversity requires a Google candidate, Gemini is preferred on measured total time, retry count, and availability: 1,048.171 seconds, 18 retries, and 79.31%, versus Gemma's 2,106.697 seconds, 161 retries, and 27.48%. Gemini uses more total input/output tokens and iterations than Gemma. Its 3/3 agent completion count overstates its 2/3 validated solve rate; the Unicode submission fails patch application and task evaluation. Neither Google model demonstrates a validated pass on all three tasks.
 
-Disregard **Gemma and Nemotron for the default pipeline under these observed settings**. Gemma has two completions, 161 retries, 27.48% availability, and the highest total wall-clock time (2,106.697 seconds), while failing to submit the Unicode task. Nemotron has only one completion despite the best availability (88.89%) and lowest mean generation-cycle latency (4,742.524 ms); it uses the most input tokens (803,360), hits the iteration limit twice, and its completed Diophantine run still reports two pytest failures. These data support deprioritizing those configurations, not a universal judgment about the underlying models.
+Deprioritize **Gemma and Nemotron for the default pipeline under these observed settings**. Gemma has fewer validated solves than ERNIE/Ling, the highest retry count and total time, and fails to submit the Unicode task. Nemotron has **1/3 validated passes** despite the best availability (88.89%) and lowest mean generation-cycle latency (4,742.524 ms); it uses the most input tokens (803,360) and hits the iteration limit twice. Its Diophantine patch is validated successfully by the moulinette despite local pytest failures, so those local failures are not grounds to reject that particular solution. The reason to deprioritize it is the lower validated solve rate and poor submission discipline across this set.
 
-Final production selection requires external correctness validation and the missing controlled ablation. Token counts measure usage, not money: no pricing, billing records, or complete separate reasoning-token breakdown is stored, so this report makes no monetary cost or verified reasoning-budget claim. Single runs per cell, one repository, hint-rich tasks, different prompts/retry waits, output truncation, and environment-repair behavior limit generalization.
+The remaining required experiment is the controlled ablation in Section 5. Correctness verdicts are available for all 15 historical runs. Token counts measure usage, not money: no pricing, billing records, or complete separate reasoning-token breakdown is stored, so this report makes no monetary cost or verified reasoning-budget claim. Single runs per cell, one repository, hint-rich tasks, different prompts/retry waits, output truncation, and environment-repair behavior limit generalization.
 
 ### Why tool exit codes are insufficient
 
-The retained task `eval_script` strings use `set -uxo pipefail` and finish with a `git checkout` cleanup command. They do not use `set -e` or preserve the test command's exit status. A failing test followed by successful cleanup can therefore yield overall exit code 0. Gemini-20916 step 13 demonstrates this: `run_tests()` returns exit code 0 while the retained output contains `test_super_sub F` and `[FAIL]`. Several manual commands also pipe tests to `tail`/`head` without preserving the original status. Test summaries and assertions were inspected directly; exit code 0 was never treated as an external validated pass.
+The retained task `eval_script` strings use `set -uxo pipefail` and finish with a `git checkout` cleanup command. They do not use `set -e` or preserve the test command's exit status. A failing test followed by successful cleanup can therefore yield overall exit code 0. Gemini-20916 step 13 demonstrates this: `run_tests()` returns exit code 0 while the retained output contains `test_super_sub F` and `[FAIL]`. Several manual commands also pipe tests to `tail`/`head` without preserving the original status. In-agent test summaries and assertions were inspected directly for intermediary metrics. Final Pass/Fail uses the separate moulinette `FINAL RESULT` block, not the tool exit code; that validator correctly reports `FAILED` for Gemini-20916 despite the script cleanup behavior.
 
 ## Backing files verification
 
-All 15 solution files listed below exist in the repository and are tracked by Git. Each has a sibling task JSON and session log, linked alongside it. For every run, the top-level input/output token totals equal the sums of step counters, iterations equal the number of steps, and `total_requests` equals `iterations + sum(retries)`. Canonical log HTTP response counts reconcile with all request totals and retry counts. The two additional `.log` files directly under `agent_logs/` are empty and provide no additional runs or ablation evidence.
+All 15 solution files listed below exist in the repository and are tracked by Git. Each has a sibling task JSON, session log, and moulinette `stdout.txt`, linked alongside it; all 15 validation outputs are also tracked by Git. For every run, the top-level input/output token totals equal the sums of step counters, iterations equal the number of steps, and `total_requests` equals `iterations + sum(retries)`. Canonical log HTTP response counts reconcile with all request totals and retry counts. Each moulinette output also matches the solution's task identity, completion claim, exact token/iteration counters, and one-decimal task time. The two additional `.log` files directly under `agent_logs/` are empty and provide no additional runs or ablation evidence.
 
 The paths shown are exact repository-relative paths; URL targets escape characters such as `:` so model directories remain clickable.
 
@@ -282,6 +310,7 @@ The paths shown are exact repository-relative paths; URL targets escape characte
 
 - [agent_logs/Agent.swebench/baidu/ernie-5.5-flash-preview:free/sympy__sympy-13480/swebench_solution.json](agent_logs/Agent.swebench/baidu/ernie-5.5-flash-preview%3Afree/sympy__sympy-13480/swebench_solution.json)
 - [Task JSON](agent_logs/Agent.swebench/baidu/ernie-5.5-flash-preview%3Afree/sympy__sympy-13480/swebench_task.json) · [Session log](agent_logs/Agent.swebench/baidu/ernie-5.5-flash-preview%3Afree/sympy__sympy-13480/agent_session_2026-11-19_16-01-34_191312.log)
+- [Moulinette validation stdout.txt](agent_logs/Agent.swebench/baidu/ernie-5.5-flash-preview%3Afree/sympy__sympy-13480/stdout.txt)
 
 <a id="evidence-ernie-18189"></a>
 
@@ -289,6 +318,7 @@ The paths shown are exact repository-relative paths; URL targets escape characte
 
 - [agent_logs/Agent.swebench/baidu/ernie-5.5-flash-preview:free/sympy__sympy-18189/swebench_solution.json](agent_logs/Agent.swebench/baidu/ernie-5.5-flash-preview%3Afree/sympy__sympy-18189/swebench_solution.json)
 - [Task JSON](agent_logs/Agent.swebench/baidu/ernie-5.5-flash-preview%3Afree/sympy__sympy-18189/swebench_task.json) · [Session log](agent_logs/Agent.swebench/baidu/ernie-5.5-flash-preview%3Afree/sympy__sympy-18189/agent_session_2026-11-19_15-51-48_326388.log)
+- [Moulinette validation stdout.txt](agent_logs/Agent.swebench/baidu/ernie-5.5-flash-preview%3Afree/sympy__sympy-18189/stdout.txt)
 
 <a id="evidence-ernie-20916"></a>
 
@@ -296,6 +326,7 @@ The paths shown are exact repository-relative paths; URL targets escape characte
 
 - [agent_logs/Agent.swebench/baidu/ernie-5.5-flash-preview:free/sympy__sympy-20916/swebench_solution.json](agent_logs/Agent.swebench/baidu/ernie-5.5-flash-preview%3Afree/sympy__sympy-20916/swebench_solution.json)
 - [Task JSON](agent_logs/Agent.swebench/baidu/ernie-5.5-flash-preview%3Afree/sympy__sympy-20916/swebench_task.json) · [Session log](agent_logs/Agent.swebench/baidu/ernie-5.5-flash-preview%3Afree/sympy__sympy-20916/agent_session_2026-11-19_14-39-11_012600.log)
+- [Moulinette validation stdout.txt](agent_logs/Agent.swebench/baidu/ernie-5.5-flash-preview%3Afree/sympy__sympy-20916/stdout.txt)
 
 <a id="evidence-gemini-13480"></a>
 
@@ -303,6 +334,7 @@ The paths shown are exact repository-relative paths; URL targets escape characte
 
 - [agent_logs/Agent.swebench/gemini-3.1-flash-lite/sympy__sympy-13480/swebench_solution.json](agent_logs/Agent.swebench/gemini-3.1-flash-lite/sympy__sympy-13480/swebench_solution.json)
 - [Task JSON](agent_logs/Agent.swebench/gemini-3.1-flash-lite/sympy__sympy-13480/swebench_task.json) · [Session log](agent_logs/Agent.swebench/gemini-3.1-flash-lite/sympy__sympy-13480/agent_session_2026-11-19_15-55-24_904511.log)
+- [Moulinette validation stdout.txt](agent_logs/Agent.swebench/gemini-3.1-flash-lite/sympy__sympy-13480/stdout.txt)
 
 <a id="evidence-gemini-18189"></a>
 
@@ -310,6 +342,7 @@ The paths shown are exact repository-relative paths; URL targets escape characte
 
 - [agent_logs/Agent.swebench/gemini-3.1-flash-lite/sympy__sympy-18189/swebench_solution.json](agent_logs/Agent.swebench/gemini-3.1-flash-lite/sympy__sympy-18189/swebench_solution.json)
 - [Task JSON](agent_logs/Agent.swebench/gemini-3.1-flash-lite/sympy__sympy-18189/swebench_task.json) · [Session log](agent_logs/Agent.swebench/gemini-3.1-flash-lite/sympy__sympy-18189/agent_session_2026-11-19_15-41-29_678670.log)
+- [Moulinette validation stdout.txt](agent_logs/Agent.swebench/gemini-3.1-flash-lite/sympy__sympy-18189/stdout.txt)
 
 <a id="evidence-gemini-20916"></a>
 
@@ -317,6 +350,7 @@ The paths shown are exact repository-relative paths; URL targets escape characte
 
 - [agent_logs/Agent.swebench/gemini-3.1-flash-lite/sympy__sympy-20916/swebench_solution.json](agent_logs/Agent.swebench/gemini-3.1-flash-lite/sympy__sympy-20916/swebench_solution.json)
 - [Task JSON](agent_logs/Agent.swebench/gemini-3.1-flash-lite/sympy__sympy-20916/swebench_task.json) · [Session log](agent_logs/Agent.swebench/gemini-3.1-flash-lite/sympy__sympy-20916/agent_session_2026-11-19_15-34-14_672971.log)
+- [Moulinette validation stdout.txt](agent_logs/Agent.swebench/gemini-3.1-flash-lite/sympy__sympy-20916/stdout.txt)
 
 <a id="evidence-gemma-13480"></a>
 
@@ -324,6 +358,7 @@ The paths shown are exact repository-relative paths; URL targets escape characte
 
 - [agent_logs/Agent.swebench/gemma-4-26b-a4b-it/sympy__sympy-13480/swebench_solution.json](agent_logs/Agent.swebench/gemma-4-26b-a4b-it/sympy__sympy-13480/swebench_solution.json)
 - [Task JSON](agent_logs/Agent.swebench/gemma-4-26b-a4b-it/sympy__sympy-13480/swebench_task.json) · [Session log](agent_logs/Agent.swebench/gemma-4-26b-a4b-it/sympy__sympy-13480/agent_session_2026-11-20_19-20-43_462046.log)
+- [Moulinette validation stdout.txt](agent_logs/Agent.swebench/gemma-4-26b-a4b-it/sympy__sympy-13480/stdout.txt)
 
 <a id="evidence-gemma-18189"></a>
 
@@ -331,6 +366,7 @@ The paths shown are exact repository-relative paths; URL targets escape characte
 
 - [agent_logs/Agent.swebench/gemma-4-26b-a4b-it/sympy__sympy-18189/swebench_solution.json](agent_logs/Agent.swebench/gemma-4-26b-a4b-it/sympy__sympy-18189/swebench_solution.json)
 - [Task JSON](agent_logs/Agent.swebench/gemma-4-26b-a4b-it/sympy__sympy-18189/swebench_task.json) · [Session log](agent_logs/Agent.swebench/gemma-4-26b-a4b-it/sympy__sympy-18189/agent_session_2026-11-20_21-17-06_998239.log)
+- [Moulinette validation stdout.txt](agent_logs/Agent.swebench/gemma-4-26b-a4b-it/sympy__sympy-18189/stdout.txt)
 
 <a id="evidence-gemma-20916"></a>
 
@@ -338,6 +374,7 @@ The paths shown are exact repository-relative paths; URL targets escape characte
 
 - [agent_logs/Agent.swebench/gemma-4-26b-a4b-it/sympy__sympy-20916/swebench_solution.json](agent_logs/Agent.swebench/gemma-4-26b-a4b-it/sympy__sympy-20916/swebench_solution.json)
 - [Task JSON](agent_logs/Agent.swebench/gemma-4-26b-a4b-it/sympy__sympy-20916/swebench_task.json) · [Session log](agent_logs/Agent.swebench/gemma-4-26b-a4b-it/sympy__sympy-20916/agent_session_2026-11-20_21-25-46_906003.log)
+- [Moulinette validation stdout.txt](agent_logs/Agent.swebench/gemma-4-26b-a4b-it/sympy__sympy-20916/stdout.txt)
 
 <a id="evidence-ling-13480"></a>
 
@@ -345,6 +382,7 @@ The paths shown are exact repository-relative paths; URL targets escape characte
 
 - [agent_logs/Agent.swebench/inclusionai/ling-3.2-flash:free/sympy__sympy-13480/swebench_solution.json](agent_logs/Agent.swebench/inclusionai/ling-3.2-flash%3Afree/sympy__sympy-13480/swebench_solution.json)
 - [Task JSON](agent_logs/Agent.swebench/inclusionai/ling-3.2-flash%3Afree/sympy__sympy-13480/swebench_task.json) · [Session log](agent_logs/Agent.swebench/inclusionai/ling-3.2-flash%3Afree/sympy__sympy-13480/agent_session_2026-11-21_15-07-45_602952.log)
+- [Moulinette validation stdout.txt](agent_logs/Agent.swebench/inclusionai/ling-3.2-flash%3Afree/sympy__sympy-13480/stdout.txt)
 
 <a id="evidence-ling-18189"></a>
 
@@ -352,6 +390,7 @@ The paths shown are exact repository-relative paths; URL targets escape characte
 
 - [agent_logs/Agent.swebench/inclusionai/ling-3.2-flash:free/sympy__sympy-18189/swebench_solution.json](agent_logs/Agent.swebench/inclusionai/ling-3.2-flash%3Afree/sympy__sympy-18189/swebench_solution.json)
 - [Task JSON](agent_logs/Agent.swebench/inclusionai/ling-3.2-flash%3Afree/sympy__sympy-18189/swebench_task.json) · [Session log](agent_logs/Agent.swebench/inclusionai/ling-3.2-flash%3Afree/sympy__sympy-18189/agent_session_2026-11-21_14-55-41_717038.log)
+- [Moulinette validation stdout.txt](agent_logs/Agent.swebench/inclusionai/ling-3.2-flash%3Afree/sympy__sympy-18189/stdout.txt)
 
 <a id="evidence-ling-20916"></a>
 
@@ -359,6 +398,7 @@ The paths shown are exact repository-relative paths; URL targets escape characte
 
 - [agent_logs/Agent.swebench/inclusionai/ling-3.2-flash:free/sympy__sympy-20916/swebench_solution.json](agent_logs/Agent.swebench/inclusionai/ling-3.2-flash%3Afree/sympy__sympy-20916/swebench_solution.json)
 - [Task JSON](agent_logs/Agent.swebench/inclusionai/ling-3.2-flash%3Afree/sympy__sympy-20916/swebench_task.json) · [Session log](agent_logs/Agent.swebench/inclusionai/ling-3.2-flash%3Afree/sympy__sympy-20916/agent_session_2026-11-21_00-15-25_179631.log)
+- [Moulinette validation stdout.txt](agent_logs/Agent.swebench/inclusionai/ling-3.2-flash%3Afree/sympy__sympy-20916/stdout.txt)
 
 <a id="evidence-nemotron-13480"></a>
 
@@ -366,6 +406,7 @@ The paths shown are exact repository-relative paths; URL targets escape characte
 
 - [agent_logs/Agent.swebench/nvidia/nemotron-3-ultra-550b-a55b:free/sympy__sympy-13480/swebench_solution.json](agent_logs/Agent.swebench/nvidia/nemotron-3-ultra-550b-a55b%3Afree/sympy__sympy-13480/swebench_solution.json)
 - [Task JSON](agent_logs/Agent.swebench/nvidia/nemotron-3-ultra-550b-a55b%3Afree/sympy__sympy-13480/swebench_task.json) · [Session log](agent_logs/Agent.swebench/nvidia/nemotron-3-ultra-550b-a55b%3Afree/sympy__sympy-13480/agent_session_2026-11-20_21-11-07_939946.log)
+- [Moulinette validation stdout.txt](agent_logs/Agent.swebench/nvidia/nemotron-3-ultra-550b-a55b%3Afree/sympy__sympy-13480/stdout.txt)
 
 <a id="evidence-nemotron-18189"></a>
 
@@ -373,6 +414,7 @@ The paths shown are exact repository-relative paths; URL targets escape characte
 
 - [agent_logs/Agent.swebench/nvidia/nemotron-3-ultra-550b-a55b:free/sympy__sympy-18189/swebench_solution.json](agent_logs/Agent.swebench/nvidia/nemotron-3-ultra-550b-a55b%3Afree/sympy__sympy-18189/swebench_solution.json)
 - [Task JSON](agent_logs/Agent.swebench/nvidia/nemotron-3-ultra-550b-a55b%3Afree/sympy__sympy-18189/swebench_task.json) · [Session log](agent_logs/Agent.swebench/nvidia/nemotron-3-ultra-550b-a55b%3Afree/sympy__sympy-18189/agent_session_2026-11-20_21-06-14_104455.log)
+- [Moulinette validation stdout.txt](agent_logs/Agent.swebench/nvidia/nemotron-3-ultra-550b-a55b%3Afree/sympy__sympy-18189/stdout.txt)
 
 <a id="evidence-nemotron-20916"></a>
 
@@ -380,3 +422,4 @@ The paths shown are exact repository-relative paths; URL targets escape characte
 
 - [agent_logs/Agent.swebench/nvidia/nemotron-3-ultra-550b-a55b:free/sympy__sympy-20916/swebench_solution.json](agent_logs/Agent.swebench/nvidia/nemotron-3-ultra-550b-a55b%3Afree/sympy__sympy-20916/swebench_solution.json)
 - [Task JSON](agent_logs/Agent.swebench/nvidia/nemotron-3-ultra-550b-a55b%3Afree/sympy__sympy-20916/swebench_task.json) · [Session log](agent_logs/Agent.swebench/nvidia/nemotron-3-ultra-550b-a55b%3Afree/sympy__sympy-20916/agent_session_2026-11-20_21-44-52_126319.log)
+- [Moulinette validation stdout.txt](agent_logs/Agent.swebench/nvidia/nemotron-3-ultra-550b-a55b%3Afree/sympy__sympy-20916/stdout.txt)

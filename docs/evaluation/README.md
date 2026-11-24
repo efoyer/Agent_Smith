@@ -196,7 +196,7 @@ The subject requires the backing solution JSON files in the repository for the r
 
 ## Results and analysis
 
-The [benchmark report](../../BENCHMARK_REPORT.md) analyzes the 15 retained SWE-bench runs: five models, two API providers, and the same three SymPy tasks. The [project README](../../README.md#benchmark-results-and-analysis) summarizes their measured usage and agent completion counts. External moulinette verdicts are unavailable, and a controlled same-model, same-task ablation remains to be run. Consult the report for evidence links and the exact missing comparisons.
+The [benchmark report](../../BENCHMARK_REPORT.md) analyzes the 15 retained SWE-bench runs: five models, two API providers, and the same three SymPy tasks. The [project README](../../README.md#benchmark-results-and-analysis) summarizes their measured usage, agent completions, and validated solves. Each run has a sibling moulinette `stdout.txt`: the final results pass 11/15 solutions and mark all 15 metric checks `VALID`. Match its task identity and counters to the solution JSON, and use the final `Overall` verdict for Pass/Fail. Keep evaluator `Runtime` separate from agent wall-clock time, and do not use post-submission evaluation output to infer an in-agent first-passing iteration. A controlled same-model, same-task ablation remains to be run. Consult the report for evidence links and the exact missing comparisons.
 
 ## Local verification scope
 

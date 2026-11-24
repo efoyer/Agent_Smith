@@ -187,25 +187,25 @@ SWE-bench file tools resolve paths against `TESTBED_PATH`. `find_references` doe
 
 ### Results
 
-The [benchmark report](BENCHMARK_REPORT.md) analyzes **15 saved SWE-bench runs** recorded on November 19–21, 2026: five models, two API providers, and the same three tasks from `sympy/sympy` (`sympy__sympy-13480`, `sympy__sympy-18189`, and `sympy__sympy-20916`). All figures below are extracted or aggregated from the retained [solution files and session logs](agent_logs/Agent.swebench/). Totals include failed runs; wall-clock totals are rounded to three decimal places.
+The [benchmark report](BENCHMARK_REPORT.md) analyzes **15 saved SWE-bench runs** recorded on November 19–21, 2026: five models, two API providers, and the same three tasks from `sympy/sympy` (`sympy__sympy-13480`, `sympy__sympy-18189`, and `sympy__sympy-20916`). All figures below are extracted or aggregated from the retained [solution files, session logs, and moulinette outputs](agent_logs/Agent.swebench/). Totals include failed runs; wall-clock totals are rounded to three decimal places.
 
-**Agent completion is not a validated solve rate.** The `success` field means the agent submitted a solution. No separate moulinette verdict is available in these artifacts, and some submitted solutions have failing recorded tests. No MBPP benchmark measurements were found in `agent_logs/`.
+**Validated solves and agent completions are separate measurements.** The `success` field means the agent submitted a solution; validated solves use the final `Overall` verdict in the sibling moulinette `stdout.txt`. The moulinette passes 11 of the 15 solutions and marks all 15 metric checks `VALID`. No MBPP benchmark measurements were found in `agent_logs/`.
 
-| Model | API provider | Agent completions | Total iterations | Total input tokens | Total output tokens | Total wall-clock (s) |
-| --- | --- | --- | --- | --- | --- | --- |
-| `baidu/ernie-5.5-flash-preview:free` | OpenRouter | 3/3 | 29 | 220,002 | 7,642 | 394.491 |
-| `gemini-3.1-flash-lite` | Google | 3/3 | 69 | 617,988 | 7,784 | 1,048.171 |
-| `gemma-4-26b-a4b-it` | Google | 2/3 | 61 | 521,496 | 4,439 | 2,106.697 |
-| `inclusionai/ling-3.2-flash:free` | OpenRouter | 3/3 | 39 | 366,739 | 10,944 | 1,594.296 |
-| `nvidia/nemotron-3-ultra-550b-a55b:free` | OpenRouter | 1/3 | 88 | 803,360 | 17,274 | 624.853 |
+| Model | API provider | Moulinette solves | Agent completions | Total iterations | Total input tokens | Total output tokens | Total wall-clock (s) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `baidu/ernie-5.5-flash-preview:free` | OpenRouter | 3/3 | 3/3 | 29 | 220,002 | 7,642 | 394.491 |
+| `gemini-3.1-flash-lite` | Google | 2/3 | 3/3 | 69 | 617,988 | 7,784 | 1,048.171 |
+| `gemma-4-26b-a4b-it` | Google | 2/3 | 2/3 | 61 | 521,496 | 4,439 | 2,106.697 |
+| `inclusionai/ling-3.2-flash:free` | OpenRouter | 3/3 | 3/3 | 39 | 366,739 | 10,944 | 1,594.296 |
+| `nvidia/nemotron-3-ultra-550b-a55b:free` | OpenRouter | 1/3 | 1/3 | 88 | 803,360 | 17,274 | 624.853 |
 
-The report contains the model-by-task results, exact API endpoints, request latency, retries and HTTP errors, observed availability, exploration and submission metrics, prompt differences, and links to all 15 backing solutions. Aggregate token totals in this summary span three tasks; the limits below apply separately to each task.
+The report contains the model-by-task results, exact API endpoints, request latency, retries and HTTP errors, observed availability, exploration and submission metrics, prompt differences, and links to all 15 backing solutions and their moulinette validation outputs. Aggregate token totals in this summary span three tasks; the limits below apply separately to each task.
 
 ### Analysis
 
-ERNIE is the provisional primary candidate: it completes all three tasks with the fewest iterations, least input usage, and shortest total time among the models completing all three. Ling is an alternative with evidence of detecting and correcting a broader Unicode regression, but its runs incur 116 retries and 1,594.296 seconds. Gemini provides a second API provider, although its Unicode submission follows failing tests. Gemma and Nemotron are deprioritized under the observed settings because they fail to submit on one and two tasks respectively; Gemma also incurs 161 retries.
+ERNIE is the recommended primary model: it achieves 3/3 moulinette-validated passes with the fewest iterations, least input usage, and shortest total time among the models solving all three tasks. Ling also passes 3/3 and detects and corrects a broader Unicode regression, but incurs 116 retries and 1,594.296 seconds. Gemini and Gemma each pass 2/3. Gemini is the faster Google candidate, although its Unicode patch fails application and task evaluation despite `success=true`. Gemma incurs 161 retries; Nemotron passes 1/3 and fails to submit on two tasks. Nemotron's Diophantine solution passes the moulinette despite its local pytest failures.
 
-These conclusions remain provisional: the runs use a small, hint-rich sample from one repository, include prompt and retry-policy differences, and lack independent correctness verdicts. The report follows the six-section structure required by subject V.7, but **the ablation requirement is not yet satisfied**. Its [ablation section](BENCHMARK_REPORT.md#5-ablation-study) lists the exact missing same-model, same-task comparisons. See the [evaluation guide](docs/evaluation/README.md) for validation and evidence collection.
+These conclusions are limited by the small, hint-rich sample from one repository and by prompt/retry-policy differences. The report follows the six-section structure required by subject V.7 and now includes all 15 external verdicts, but **the ablation requirement is not yet satisfied**. Its [ablation section](BENCHMARK_REPORT.md#5-ablation-study) lists the exact missing same-model, same-task comparisons. See the [evaluation guide](docs/evaluation/README.md) for validation and evidence collection.
 
 The following values are evaluation requirements, rather than measured project results:
 
@@ -217,7 +217,7 @@ The following values are evaluation requirements, rather than measured project r
 | Total task time | 120 seconds | 900 seconds |
 | Exam pass threshold | 4 of 5 tasks | 2 of 3 tasks |
 
-Token budgets are cumulative across all iterations of one task, including thinking/reasoning tokens. The retained counters are within these per-task limits, but the artifacts do not independently establish complete reasoning-token accounting or successful exam validation.
+Token budgets are cumulative across all iterations of one task, including thinking/reasoning tokens. All 15 retained runs receive `Metrics: VALID` from the moulinette against these per-task limits. This validates the recorded counters; a complete separate reasoning-token breakdown is not retained, and these historical validations do not establish that the current checkout passes the entire exam.
 
 ### Current execution limitation
 
