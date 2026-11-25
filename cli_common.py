@@ -46,13 +46,13 @@ def parse_args(argv=None):
 
     parser.add_argument(
         "--model-name",
-        required=True,
+        default=None,
         help="Nom du modèle LLM"
     )
 
     parser.add_argument(
         "--provider-url",
-        required=True,
+        default=None,
         help="URL du fournisseur LLM"
     )
 
