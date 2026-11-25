@@ -30,5 +30,4 @@ Thumbs.db
 htmlcov/
 output.txt
 agent_logs/agent_session_*
-moulinette/
 testbed/
