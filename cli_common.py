@@ -91,6 +91,10 @@ def _run_agent_cli(benchmark, solver, argv=None) -> int:
     time_limit = TASK_TIMEOUT_SECONDS[benchmark]
     deadline = start_time + time_limit
     args = parse_args(argv)
+    if args.model_name is None:
+        args.model_name = "baidu/ernie-5.5-flash-preview:free"
+    if args.provider_url is None:
+        args.provider_url = "https://openrouter.ai/api/v1"
     try:
         from model import MBPPTaskInput, SWEBenchTaskInput, SolutionOutput
     except ImportError as exc:
