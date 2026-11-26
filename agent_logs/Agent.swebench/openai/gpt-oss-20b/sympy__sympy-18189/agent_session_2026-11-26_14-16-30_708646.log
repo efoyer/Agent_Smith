@@ -1,0 +1,306 @@
+2026-11-26 14:16:30,904 [DEBUG] Using selector: EpollSelector
+2026-11-26 14:16:31,475 [DEBUG] Remaining Output budget: 10000
+2026-11-26 14:16:31,481 [DEBUG] Building HTTP request: method=GET retries_taken=0
+2026-11-26 14:16:31,484 [DEBUG] Sending HTTP Request: GET
+2026-11-26 14:16:31,485 [DEBUG] connect_tcp.started host='api.groq.com' port=443 local_address=None timeout=5.0 socket_options=None
+2026-11-26 14:16:31,504 [DEBUG] connect_tcp.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7fa2f057f820>
+2026-11-26 14:16:31,505 [DEBUG] start_tls.started ssl_context=<truststore._api.SSLContext object at 0x7fa2f1049640> server_hostname='api.groq.com' timeout=5.0
+2026-11-26 14:16:31,544 [DEBUG] start_tls.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7fa2f057f850>
+2026-11-26 14:16:31,544 [DEBUG] send_request_headers.started request=<Request [b'GET']>
+2026-11-26 14:16:31,545 [DEBUG] send_request_headers.complete
+2026-11-26 14:16:31,545 [DEBUG] send_request_body.started request=<Request [b'GET']>
+2026-11-26 14:16:31,545 [DEBUG] send_request_body.complete
+2026-11-26 14:16:31,545 [DEBUG] receive_response_headers.started request=<Request [b'GET']>
+2026-11-26 14:16:31,779 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Thu, 26 Nov 2026 13:16:31 GMT'), (b'Content-Type', b'application/json'), (b'Transfer-Encoding', b'chunked'), (b'Connection', b'keep-alive'), (b'Cache-Control', b'private, max-age=0, no-store, no-cache, must-revalidate'), (b'Server', b'cloudflare'), (b'vary', b'Origin'), (b'x-groq-region', b'dls'), (b'x-request-id', b'req_01m8c008fqe9t8fdpq6kzy8cps'), (b'via', b'1.1 google'), (b'alt-svc', b'h3=":443"; ma=86400'), (b'cf-cache-status', b'DYNAMIC'), (b'set-cookie', b'__cf_bm=r8JJ.anlwj0BU5GVEIneIB_PiJO9NTvt802LnNwArtI-1795698991.5333626-1.0.1.1-GK_j4RInjuz.J3AxV_SDSlE16frOr8Up0FbHAWDoQVeJ83H5N5QfCQDrXbkDx7l5BX5UkTj.rj1bz__NSOfp4jDDhi6uU6PEfGZc8dm6Wi3l2Reoq6hP7lBpNDREJvcW; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=groq.com; Expires=Thu, 26 Nov 2026 13:46:31 GMT'), (b'Strict-Transport-Security', b'max-age=15552000'), (b'Content-Encoding', b'gzip'), (b'CF-RAY', b'a6092b091e9c5125-CDG')])
+2026-11-26 14:16:31,781 [INFO] HTTP Request: GET https://api.groq.com/openai/v1/models "HTTP/1.1 200 OK"
+2026-11-26 14:16:31,781 [DEBUG] receive_response_body.started request=<Request [b'GET']>
+2026-11-26 14:16:31,781 [DEBUG] receive_response_body.complete
+2026-11-26 14:16:31,781 [DEBUG] response_closed.started
+2026-11-26 14:16:31,781 [DEBUG] response_closed.complete
+2026-11-26 14:16:31,781 [DEBUG] HTTP Response: GET 200
+2026-11-26 14:16:31,781 [DEBUG] request_id: req_01m8c008fqe9t8fdpq6kzy8cps
+2026-11-26 14:16:31,799 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-26 14:16:31,800 [DEBUG] Sending HTTP Request: POST
+2026-11-26 14:16:31,801 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:31,801 [DEBUG] send_request_headers.complete
+2026-11-26 14:16:31,801 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-26 14:16:31,801 [DEBUG] send_request_body.complete
+2026-11-26 14:16:31,801 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:32,410 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Thu, 26 Nov 2026 13:16:32 GMT'), (b'Content-Type', b'application/json'), (b'Transfer-Encoding', b'chunked'), (b'Connection', b'keep-alive'), (b'Cache-Control', b'private, max-age=0, no-store, no-cache, must-revalidate'), (b'Server', b'cloudflare'), (b'vary', b'Origin'), (b'x-groq-region', b'fra'), (b'x-ratelimit-limit-requests', b'1000'), (b'x-ratelimit-limit-tokens', b'8000'), (b'x-ratelimit-remaining-requests', b'995'), (b'x-ratelimit-remaining-tokens', b'4028'), (b'x-ratelimit-reset-requests', b'7m12s'), (b'x-ratelimit-reset-tokens', b'29.79s'), (b'x-request-id', b'req_01m8c008qnewfbfes2gqrpbm4x'), (b'via', b'1.1 google'), (b'cf-cache-status', b'DYNAMIC'), (b'Strict-Transport-Security', b'max-age=15552000'), (b'Content-Encoding', b'gzip'), (b'CF-RAY', b'a6092b0aab4a5125-CDG'), (b'alt-svc', b'h3=":443"; ma=86400')])
+2026-11-26 14:16:32,411 [INFO] HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 200 OK"
+2026-11-26 14:16:32,411 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-26 14:16:32,411 [DEBUG] receive_response_body.complete
+2026-11-26 14:16:32,411 [DEBUG] response_closed.started
+2026-11-26 14:16:32,411 [DEBUG] response_closed.complete
+2026-11-26 14:16:32,411 [DEBUG] HTTP Response: POST 200
+2026-11-26 14:16:32,412 [DEBUG] request_id: req_01m8c008qnewfbfes2gqrpbm4x
+2026-11-26 14:16:32,412 [INFO] <APIResponse [200 OK] type=<class 'openai.types.chat.chat_completion.ChatCompletion'>>
+2026-11-26 14:16:32,417 [DEBUG] RAW API MSG -> content: None | tool_calls: [ChatCompletionMessageFunctionToolCall(id='fc_0e0fdf98-fae7-40a7-90bc-f82be93ce2e6', function=Function(arguments='{"directory":"sympy/solvers","pattern":"diophantine.py"}', name='list_files'), type='function')]
+2026-11-26 14:16:32,417 [DEBUG] AgentTurn(input_tokens=3818, output_tokens=51, text='', tool_calls=[ToolCall(id='fc_0e0fdf98-fae7-40a7-90bc-f82be93ce2e6', name='list_files', arguments={'directory': 'sympy/solvers', 'pattern': 'diophantine.py'}, success=True, error_msg='')], retries=0, finish_reason='tool_calls')
+2026-11-26 14:16:32,418 [INFO] Run tool 'list_files' with args:
+{'directory': 'sympy/solvers', 'pattern': 'diophantine.py'}
+
+2026-11-26 14:16:32,426 [DEBUG] Sandbox response output: {"output": "diophantine.py\n{\"result\": \"diophantine.py\"}\n"}
+2026-11-26 14:16:32,426 [DEBUG] Remaining Output budget: 9949
+2026-11-26 14:16:32,428 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-26 14:16:32,428 [DEBUG] Sending HTTP Request: POST
+2026-11-26 14:16:32,428 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:32,428 [DEBUG] send_request_headers.complete
+2026-11-26 14:16:32,428 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-26 14:16:32,428 [DEBUG] send_request_body.complete
+2026-11-26 14:16:32,428 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:33,115 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Thu, 26 Nov 2026 13:16:33 GMT'), (b'Content-Type', b'application/json'), (b'Transfer-Encoding', b'chunked'), (b'Connection', b'keep-alive'), (b'Cache-Control', b'private, max-age=0, no-store, no-cache, must-revalidate'), (b'Server', b'cloudflare'), (b'vary', b'Origin'), (b'x-groq-region', b'fra'), (b'x-ratelimit-limit-requests', b'1000'), (b'x-ratelimit-limit-tokens', b'8000'), (b'x-ratelimit-remaining-requests', b'994'), (b'x-ratelimit-remaining-tokens', b'265'), (b'x-ratelimit-reset-requests', b'8m38.4s'), (b'x-ratelimit-reset-tokens', b'58.012s'), (b'x-request-id', b'req_01m8c0099qevzrrarffpbecwxv'), (b'via', b'1.1 google'), (b'cf-cache-status', b'DYNAMIC'), (b'Strict-Transport-Security', b'max-age=15552000'), (b'Content-Encoding', b'gzip'), (b'CF-RAY', b'a6092b0e9e895125-CDG'), (b'alt-svc', b'h3=":443"; ma=86400')])
+2026-11-26 14:16:33,115 [INFO] HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 200 OK"
+2026-11-26 14:16:33,115 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-26 14:16:33,116 [DEBUG] receive_response_body.complete
+2026-11-26 14:16:33,116 [DEBUG] response_closed.started
+2026-11-26 14:16:33,116 [DEBUG] response_closed.complete
+2026-11-26 14:16:33,116 [DEBUG] HTTP Response: POST 200
+2026-11-26 14:16:33,116 [DEBUG] request_id: req_01m8c0099qevzrrarffpbecwxv
+2026-11-26 14:16:33,116 [INFO] <APIResponse [200 OK] type=<class 'openai.types.chat.chat_completion.ChatCompletion'>>
+2026-11-26 14:16:33,117 [DEBUG] RAW API MSG -> content: None | tool_calls: [ChatCompletionMessageFunctionToolCall(id='fc_23030516-5888-4be2-9e7a-f31b899de57f', function=Function(arguments='{"end_line":250,"filepath":"sympy/solvers/diophantine.py","start_line":1}', name='read_file'), type='function')]
+2026-11-26 14:16:33,117 [DEBUG] AgentTurn(input_tokens=3880, output_tokens=44, text='', tool_calls=[ToolCall(id='fc_23030516-5888-4be2-9e7a-f31b899de57f', name='read_file', arguments={'end_line': 250, 'filepath': 'sympy/solvers/diophantine.py', 'start_line': 1}, success=True, error_msg='')], retries=0, finish_reason='tool_calls')
+2026-11-26 14:16:33,117 [INFO] Run tool 'read_file' with args:
+{'end_line': 250, 'filepath': 'sympy/solvers/diophantine.py', 'start_line': 1}
+
+2026-11-26 14:16:33,128 [DEBUG] Sandbox response output: {"output": "1: from __future__ import print_function, division\n2: \n3: from sympy.core.add import Add\n4: from sympy.core.compatibility import as_int, is_sequence, range\n5: from sympy.core.exprtools import factor_terms\n6: from sympy.core.function import _mexpand\n7: from sympy.core.mul import Mul\n8: from sympy.core.numbers import Rational\n9: from sympy.core.numbers import igcdex, ilcm, igcd\n10: from sympy.core.power import integer_nthroot, isqrt\n11: from sympy.core.relational import Eq\n12: from sympy.core.singleton import S\n13: from sympy.core.symbol import Symbol, symbols\n14: from sympy.functions.elementary.complexes import sign\n15: from sympy.functions.elementary.integers import floor\n16: from sympy.functions.elementary.miscellaneous import sqrt\n17: from sympy.matrices.dense import MutableDenseMatrix as Matrix\n18: from sympy.ntheory.factor_ import (\n19:     divisors, factorint, multiplicity, perfect_power)\n20: from sympy.ntheory.generate import nextprime\n21: from sympy.ntheory.primetest import is_square, isprime\n22: from sympy.ntheory.residue_ntheory import sqrt_mod\n23: from sympy.polys.polyerrors import GeneratorsNeeded\n24: from sympy.polys.polytools import Poly, factor_list\n25: from sympy.simplify.simplify import signsimp\n26: from sympy.solvers.solvers import check_assumptions\n27: from sympy.solvers.solveset import solveset_real\n28: from sympy.utilities import default_sort_key, numbered_symbols\n29: from sympy.utilities.misc import filldedent\n30: \n31: \n32: \n33: # these are imported with 'from sympy.solvers.diophantine import *\n34: __all__ = ['diophantine', 'classify_diop']\n35: \n36: \n37: # these types are known (but not necessarily handled)\n38: diop_known = {\n39:     \"binary_quadratic\",\n40:     \"cubic_thue\",\n41:     \"general_pythagorean\",\n42:     \"general_sum_of_even_powers\",\n43:     \"general_sum_of_squares\",\n44:     \"homogeneous_general_quadratic\",\n45:     \"homogeneous_ternary_quadratic\",\n46:     \"homogeneous_ternary_quadratic_normal\",\n47:     \"inhomogeneous_general_quadratic\",\n48:     \"inhomogeneous_ternary_quadratic\",\n49:     \"linear\",\n50:     \"univariate\"}\n51: \n52: \n53: def _is_int(i):\n54:     try:\n55:         as_int(i)\n56:         return True\n57:     except ValueError:\n58:         pass\n59: \n60: \n61: def _sorted_tuple(*i):\n62:     return tuple(sorted(i))\n63: \n64: \n65: def _remove_gcd(*x):\n66:     try:\n67:         g = igcd(*x)\n68:     except ValueError:\n69:         fx = list(filter(None, x))\n70:         if len(fx) < 2:\n71:             return x\n72:         g = igcd(*[i.as_content_primitive()[0] for i in fx])\n73:     except TypeError:\n74:         raise TypeError('_remove_gcd(a,b,c) or _remove_gcd(*container)')\n75:     if g == 1:\n76:         return x\n77:     return tuple([i//g for i in x])\n78: \n79: \n80: def _rational_pq(a, b):\n81:     # return `(numer, denom)` for a/b; sign in numer and gcd removed\n82:     return _remove_gcd(sign(b)*a, abs(b))\n83: \n84: \n85: def _nint_or_floor(p, q):\n86:     # return nearest int to p/q; in case of tie return floor(p/q)\n87:     w, r = divmod(p, q)\n88:     if abs(r) <= abs(q)//2:\n89:         return w\n90:     return w + 1\n91: \n92: \n93: def _odd(i):\n94:     return i % 2 != 0\n95: \n96: \n97: def _even(i):\n98:     return i % 2 == 0\n99: \n100: \n101: def diophantine(eq, param=symbols(\"t\", integer=True), syms=None,\n102:                 permute=False):\n103:     \"\"\"\n104:     Simplify the solution procedure of diophantine equation ``eq`` by\n105:     converting it into a product of terms which should equal zero.\n106: \n107:     For example, when solving, `x^2 - y^2 = 0` this is treated as\n108:     `(x + y)(x - y) = 0` and `x + y = 0` and `x - y = 0` are solved\n109:     independently and combined. Each term is solved by calling\n110:     ``diop_solve()``. (Although it is possible to call ``diop_solve()``\n111:     directly, one must be careful to pass an equation in the correct\n112:     form and to interpret the output correctly; ``diophantine()`` is\n113:     the public-facing function to use in general.)\n114: \n115:     Output\n[Output truncated due to size limit]\n    {(0, n1), (3*t_0 - 4, -t_0)}\\n159: \\n160:     See Also\\n161:     ========\\n162: \\n163:     diop_solve()\\n164:     sympy.utilities.iterables.permute_signs\\n165:     sympy.utilities.iterables.signed_permutations\\n166:     \\\"\\\"\\\"\\n167: \\n168:     from sympy.utilities.iterables import (\\n169:         subsets, permute_signs, signed_permutations)\\n170: \\n171:     if isinstance(eq, Eq):\\n172:         eq = eq.lhs - eq.rhs\\n173: \\n174:     try:\\n175:         var = list(eq.expand(force=True).free_symbols)\\n176:         var.sort(key=default_sort_key)\\n177:         if syms:\\n178:             if not is_sequence(syms):\\n179:                 raise TypeError(\\n180:                     'syms should be given as a sequence, e.g. a list')\\n181:             syms = [i for i in syms if i in var]\\n182:             if syms != var:\\n183:                 dict_sym_index = dict(zip(syms, range(len(syms))))\\n184:                 return {tuple([t[dict_sym_index[i]] for i in var])\\n185:                             for t in diophantine(eq, param)}\\n186:         n, d = eq.as_numer_denom()\\n187:         if n.is_number:\\n188:             return set()\\n189:         if not d.is_number:\\n190:             dsol = diophantine(d)\\n191:             good = diophantine(n) - dsol\\n192:             return {s for s in good if _mexpand(d.subs(zip(var, s)))}\\n193:         else:\\n194:             eq = n\\n195:         eq = factor_terms(eq)\\n196:         assert not eq.is_number\\n197:         eq = eq.as_independent(*var, as_Add=False)[1]\\n198:         p = Poly(eq)\\n199:         assert not any(g.is_number for g in p.gens)\\n200:         eq = p.as_expr()\\n201:         assert eq.is_polynomial()\\n202:     except (GeneratorsNeeded, AssertionError, AttributeError):\\n203:         raise TypeError(filldedent('''\\n204:     Equation should be a polynomial with Rational coefficients.'''))\\n205: \\n206:     # permute only sign\\n207:     do_permute_signs = False\\n208:     # permute sign and values\\n209:     do_permute_signs_var = False\\n210:     # permute few signs\\n211:     permute_few_signs = False\\n212:     try:\\n213:         # if we know that factoring should not be attempted, skip\\n214:         # the factoring step\\n215:         v, c, t = classify_diop(eq)\\n216: \\n217:         # check for permute sign\\n218:         if permute:\\n219:             len_var = len(v)\\n220:             permute_signs_for = [\\n221:                 'general_sum_of_squares',\\n222:                 'general_sum_of_even_powers']\\n223:             permute_signs_check = [\\n224:                 'homogeneous_ternary_quadratic',\\n225:                 'homogeneous_ternary_quadratic_normal',\\n226:                 'binary_quadratic']\\n227:             if t in permute_signs_for:\\n228:                 do_permute_signs_var = True\\n229:             elif t in permute_signs_check:\\n230:                 # if all the variables in eq have even powers\\n231:                 # then do_permute_sign = True\\n232:                 if len_var == 3:\\n233:                     var_mul = list(subsets(v, 2))\\n234:                     # here var_mul is like [(x, y), (x, z), (y, z)]\\n235:                     xy_coeff = True\\n236:                     x_coeff = True\\n237:                     var1_mul_var2 = map(lambda a: a[0]*a[1], var_mul)\\n238:                     # if coeff(y*z), coeff(y*x), coeff(x*z) is not 0 then\\n239:                     # `xy_coeff` => True and do_permute_sign => False.\\n240:                     # Means no permuted solution.\\n241:                     for v1_mul_v2 in var1_mul_var2:\\n242:                         try:\\n243:                             coeff = c[v1_mul_v2]\\n244:                         except KeyError:\\n245:                             coeff = 0\\n246:                         xy_coeff = bool(xy_coeff) and bool(coeff)\\n247:                     var_mul = list(subsets(v, 1))\\n248:                     # here var_mul is like [(x,), (y, )]\\n249:                     for v1 in var_mul:\\n250:                         try:\"}\n"}
+2026-11-26 14:16:33,128 [DEBUG] Remaining Output budget: 9905
+2026-11-26 14:16:33,130 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-26 14:16:33,130 [DEBUG] Sending HTTP Request: POST
+2026-11-26 14:16:33,130 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:33,130 [DEBUG] send_request_headers.complete
+2026-11-26 14:16:33,130 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-26 14:16:33,130 [DEBUG] send_request_body.complete
+2026-11-26 14:16:33,130 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:33,174 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 429, b'Too Many Requests', [(b'Date', b'Thu, 26 Nov 2026 13:16:33 GMT'), (b'Content-Type', b'application/json'), (b'Content-Length', b'379'), (b'Connection', b'keep-alive'), (b'Cache-Control', b'private, max-age=0, no-store, no-cache, must-revalidate'), (b'retry-after', b'46'), (b'Server', b'cloudflare'), (b'vary', b'Origin'), (b'x-groq-region', b'fra'), (b'x-ratelimit-limit-requests', b'1000'), (b'x-ratelimit-limit-tokens', b'8000'), (b'x-ratelimit-remaining-requests', b'994'), (b'x-ratelimit-remaining-tokens', b'374'), (b'x-ratelimit-reset-requests', b'8m38.4s'), (b'x-ratelimit-reset-tokens', b'57.195s'), (b'x-request-id', b'req_01m8c009zaerdaqt117h0qe860'), (b'via', b'1.1 google'), (b'cf-cache-status', b'DYNAMIC'), (b'Strict-Transport-Security', b'max-age=15552000'), (b'CF-RAY', b'a6092b12ed2e5125-CDG'), (b'alt-svc', b'h3=":443"; ma=86400')])
+2026-11-26 14:16:33,175 [INFO] HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 429 Too Many Requests"
+2026-11-26 14:16:33,175 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-26 14:16:33,175 [DEBUG] receive_response_body.complete
+2026-11-26 14:16:33,175 [DEBUG] response_closed.started
+2026-11-26 14:16:33,175 [DEBUG] response_closed.complete
+2026-11-26 14:16:33,176 [DEBUG] HTTP Response: POST 429
+2026-11-26 14:16:33,176 [DEBUG] request_id: req_01m8c009zaerdaqt117h0qe860
+2026-11-26 14:16:33,176 [DEBUG] Encountered an HTTP status error: 429
+2026-11-26 14:16:33,176 [DEBUG] Re-raising status error
+2026-11-26 14:16:33,176 [WARNING] API Error 429. Waiting for 6s (attempt 1/3)...
+2026-11-26 14:16:39,186 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-26 14:16:39,188 [DEBUG] Sending HTTP Request: POST
+2026-11-26 14:16:39,188 [DEBUG] close.started
+2026-11-26 14:16:39,189 [DEBUG] close.complete
+2026-11-26 14:16:39,189 [DEBUG] connect_tcp.started host='api.groq.com' port=443 local_address=None timeout=5.0 socket_options=None
+2026-11-26 14:16:39,204 [DEBUG] connect_tcp.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7fa2f0458ac0>
+2026-11-26 14:16:39,204 [DEBUG] start_tls.started ssl_context=<truststore._api.SSLContext object at 0x7fa2f1049640> server_hostname='api.groq.com' timeout=5.0
+2026-11-26 14:16:39,237 [DEBUG] start_tls.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7fa2f04589a0>
+2026-11-26 14:16:39,238 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:39,239 [DEBUG] send_request_headers.complete
+2026-11-26 14:16:39,239 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-26 14:16:39,239 [DEBUG] send_request_body.complete
+2026-11-26 14:16:39,240 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:39,340 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 429, b'Too Many Requests', [(b'Date', b'Thu, 26 Nov 2026 13:16:39 GMT'), (b'Content-Type', b'application/json'), (b'Content-Length', b'377'), (b'Connection', b'keep-alive'), (b'Cache-Control', b'private, max-age=0, no-store, no-cache, must-revalidate'), (b'retry-after', b'40'), (b'Server', b'cloudflare'), (b'vary', b'Origin'), (b'x-groq-region', b'fra'), (b'x-ratelimit-limit-requests', b'1000'), (b'x-ratelimit-limit-tokens', b'8000'), (b'x-ratelimit-remaining-requests', b'994'), (b'x-ratelimit-remaining-tokens', b'1197'), (b'x-ratelimit-reset-requests', b'8m38.4s'), (b'x-ratelimit-reset-tokens', b'51.022s'), (b'x-request-id', b'req_01m8c00g01eb79vj6xbnz48yfn'), (b'via', b'1.1 google'), (b'cf-cache-status', b'DYNAMIC'), (b'Strict-Transport-Security', b'max-age=15552000'), (b'CF-RAY', b'a6092b391de52f5a-CDG'), (b'alt-svc', b'h3=":443"; ma=86400')])
+2026-11-26 14:16:39,340 [INFO] HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 429 Too Many Requests"
+2026-11-26 14:16:39,341 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-26 14:16:39,341 [DEBUG] receive_response_body.complete
+2026-11-26 14:16:39,341 [DEBUG] response_closed.started
+2026-11-26 14:16:39,341 [DEBUG] response_closed.complete
+2026-11-26 14:16:39,341 [DEBUG] HTTP Response: POST 429
+2026-11-26 14:16:39,341 [DEBUG] request_id: req_01m8c00g01eb79vj6xbnz48yfn
+2026-11-26 14:16:39,341 [DEBUG] Encountered an HTTP status error: 429
+2026-11-26 14:16:39,341 [DEBUG] Re-raising status error
+2026-11-26 14:16:39,341 [WARNING] API Error 429. Waiting for 6s (attempt 2/3)...
+2026-11-26 14:16:45,354 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-26 14:16:45,356 [DEBUG] Sending HTTP Request: POST
+2026-11-26 14:16:45,357 [DEBUG] close.started
+2026-11-26 14:16:45,357 [DEBUG] close.complete
+2026-11-26 14:16:45,357 [DEBUG] connect_tcp.started host='api.groq.com' port=443 local_address=None timeout=5.0 socket_options=None
+2026-11-26 14:16:45,372 [DEBUG] connect_tcp.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7fa2f045a380>
+2026-11-26 14:16:45,372 [DEBUG] start_tls.started ssl_context=<truststore._api.SSLContext object at 0x7fa2f1049640> server_hostname='api.groq.com' timeout=5.0
+2026-11-26 14:16:45,394 [DEBUG] start_tls.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7fa2f045a350>
+2026-11-26 14:16:45,395 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:45,395 [DEBUG] send_request_headers.complete
+2026-11-26 14:16:45,395 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-26 14:16:45,395 [DEBUG] send_request_body.complete
+2026-11-26 14:16:45,395 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:45,443 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 429, b'Too Many Requests', [(b'Date', b'Thu, 26 Nov 2026 13:16:45 GMT'), (b'Content-Type', b'application/json'), (b'Content-Length', b'379'), (b'Connection', b'keep-alive'), (b'Cache-Control', b'private, max-age=0, no-store, no-cache, must-revalidate'), (b'retry-after', b'34'), (b'Server', b'cloudflare'), (b'vary', b'Origin'), (b'x-groq-region', b'fra'), (b'x-ratelimit-limit-requests', b'1000'), (b'x-ratelimit-limit-tokens', b'8000'), (b'x-ratelimit-remaining-requests', b'994'), (b'x-ratelimit-remaining-tokens', b'2010'), (b'x-ratelimit-reset-requests', b'8m38.4s'), (b'x-ratelimit-reset-tokens', b'44.925s'), (b'x-request-id', b'req_01m8c00nypengrapjkagzytkzq'), (b'via', b'1.1 google'), (b'cf-cache-status', b'DYNAMIC'), (b'Strict-Transport-Security', b'max-age=15552000'), (b'CF-RAY', b'a6092b5faaced0c0-CDG'), (b'alt-svc', b'h3=":443"; ma=86400')])
+2026-11-26 14:16:45,443 [INFO] HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 429 Too Many Requests"
+2026-11-26 14:16:45,443 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-26 14:16:45,444 [DEBUG] receive_response_body.complete
+2026-11-26 14:16:45,444 [DEBUG] response_closed.started
+2026-11-26 14:16:45,444 [DEBUG] response_closed.complete
+2026-11-26 14:16:45,444 [DEBUG] HTTP Response: POST 429
+2026-11-26 14:16:45,444 [DEBUG] request_id: req_01m8c00nypengrapjkagzytkzq
+2026-11-26 14:16:45,444 [DEBUG] Encountered an HTTP status error: 429
+2026-11-26 14:16:45,444 [DEBUG] Re-raising status error
+2026-11-26 14:16:45,444 [WARNING] API Error 429. Waiting for 6s (attempt 3/3)...
+2026-11-26 14:16:51,454 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-26 14:16:51,456 [DEBUG] Sending HTTP Request: POST
+2026-11-26 14:16:51,456 [DEBUG] close.started
+2026-11-26 14:16:51,457 [DEBUG] close.complete
+2026-11-26 14:16:51,457 [DEBUG] connect_tcp.started host='api.groq.com' port=443 local_address=None timeout=5.0 socket_options=None
+2026-11-26 14:16:51,472 [DEBUG] connect_tcp.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7fa2f045bc10>
+2026-11-26 14:16:51,473 [DEBUG] start_tls.started ssl_context=<truststore._api.SSLContext object at 0x7fa2f1049640> server_hostname='api.groq.com' timeout=5.0
+2026-11-26 14:16:51,503 [DEBUG] start_tls.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7fa2f045bbe0>
+2026-11-26 14:16:51,504 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:51,504 [DEBUG] send_request_headers.complete
+2026-11-26 14:16:51,504 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-26 14:16:51,505 [DEBUG] send_request_body.complete
+2026-11-26 14:16:51,505 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:51,546 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 429, b'Too Many Requests', [(b'Date', b'Thu, 26 Nov 2026 13:16:51 GMT'), (b'Content-Type', b'application/json'), (b'Content-Length', b'379'), (b'Connection', b'keep-alive'), (b'Cache-Control', b'private, max-age=0, no-store, no-cache, must-revalidate'), (b'retry-after', b'28'), (b'Server', b'cloudflare'), (b'vary', b'Origin'), (b'x-groq-region', b'fra'), (b'x-ratelimit-limit-requests', b'1000'), (b'x-ratelimit-limit-tokens', b'8000'), (b'x-ratelimit-remaining-requests', b'994'), (b'x-ratelimit-remaining-tokens', b'2824'), (b'x-ratelimit-reset-requests', b'8m38.4s'), (b'x-ratelimit-reset-tokens', b'38.82s'), (b'x-request-id', b'req_01m8c00vxdeydtq5tmyez66748'), (b'via', b'1.1 google'), (b'cf-cache-status', b'DYNAMIC'), (b'Strict-Transport-Security', b'max-age=15552000'), (b'CF-RAY', b'a6092b85cb03d127-CDG'), (b'alt-svc', b'h3=":443"; ma=86400')])
+2026-11-26 14:16:51,547 [INFO] HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 429 Too Many Requests"
+2026-11-26 14:16:51,547 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-26 14:16:51,547 [DEBUG] receive_response_body.complete
+2026-11-26 14:16:51,548 [DEBUG] response_closed.started
+2026-11-26 14:16:51,548 [DEBUG] response_closed.complete
+2026-11-26 14:16:51,548 [DEBUG] HTTP Response: POST 429
+2026-11-26 14:16:51,548 [DEBUG] request_id: req_01m8c00vxdeydtq5tmyez66748
+2026-11-26 14:16:51,548 [DEBUG] Encountered an HTTP status error: 429
+2026-11-26 14:16:51,548 [DEBUG] Re-raising status error
+2026-11-26 14:16:51,549 [WARNING] API Error 429. Rotating key immediately...
+2026-11-26 14:16:51,549 [INFO] Permutting to the next API key
+2026-11-26 14:16:51,558 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-26 14:16:51,560 [DEBUG] Sending HTTP Request: POST
+2026-11-26 14:16:51,561 [DEBUG] connect_tcp.started host='api.groq.com' port=443 local_address=None timeout=5.0 socket_options=None
+2026-11-26 14:16:51,570 [DEBUG] connect_tcp.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7fa2f04a5d20>
+2026-11-26 14:16:51,571 [DEBUG] start_tls.started ssl_context=<truststore._api.SSLContext object at 0x7fa2f075fb40> server_hostname='api.groq.com' timeout=5.0
+2026-11-26 14:16:51,597 [DEBUG] start_tls.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7fa2f04a5cf0>
+2026-11-26 14:16:51,597 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:51,598 [DEBUG] send_request_headers.complete
+2026-11-26 14:16:51,598 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-26 14:16:51,599 [DEBUG] send_request_body.complete
+2026-11-26 14:16:51,599 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:52,408 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Date', b'Thu, 26 Nov 2026 13:16:52 GMT'), (b'Content-Type', b'application/json'), (b'Transfer-Encoding', b'chunked'), (b'Connection', b'keep-alive'), (b'Cache-Control', b'private, max-age=0, no-store, no-cache, must-revalidate'), (b'Server', b'cloudflare'), (b'vary', b'Origin'), (b'x-groq-region', b'fra'), (b'x-ratelimit-limit-requests', b'1000'), (b'x-ratelimit-limit-tokens', b'8000'), (b'x-ratelimit-remaining-requests', b'997'), (b'x-ratelimit-remaining-tokens', b'1419'), (b'x-ratelimit-reset-requests', b'4m19.2s'), (b'x-ratelimit-reset-tokens', b'49.357s'), (b'x-request-id', b'req_01m8c00w08efdrncfzap40jzwy'), (b'via', b'1.1 google'), (b'cf-cache-status', b'DYNAMIC'), (b'set-cookie', b'__cf_bm=05LqFKLESFCdWXVuMTRHIzaSm087xbrZXOjemig2SXM-1795699011.578278-1.0.1.1-RCo4jZXpcBbrW580f7BCeQbIaPzm1XPJhWU3bG8jkN2ovhyn3MJXOFnEhiFmec9CO4N7RsuDkQ7Qmhhrt486jZVG3SIIpnszBnd4SIF4WjgDs25UoMzd2deNdtZ.425I; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=groq.com; Expires=Thu, 26 Nov 2026 13:46:52 GMT'), (b'Strict-Transport-Security', b'max-age=15552000'), (b'Content-Encoding', b'gzip'), (b'CF-RAY', b'a6092b865e43d09f-CDG'), (b'alt-svc', b'h3=":443"; ma=86400')])
+2026-11-26 14:16:52,409 [INFO] HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 200 OK"
+2026-11-26 14:16:52,410 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-26 14:16:52,410 [DEBUG] receive_response_body.complete
+2026-11-26 14:16:52,410 [DEBUG] response_closed.started
+2026-11-26 14:16:52,410 [DEBUG] response_closed.complete
+2026-11-26 14:16:52,410 [DEBUG] HTTP Response: POST 200
+2026-11-26 14:16:52,410 [DEBUG] request_id: req_01m8c00w08efdrncfzap40jzwy
+2026-11-26 14:16:52,410 [INFO] <APIResponse [200 OK] type=<class 'openai.types.chat.chat_completion.ChatCompletion'>>
+2026-11-26 14:16:52,411 [DEBUG] RAW API MSG -> content: None | tool_calls: [ChatCompletionMessageFunctionToolCall(id='fc_51aecf62-e001-488c-af64-891736391fe3', function=Function(arguments='{"filepath":"sympy/solvers/diophantine.py","new_str":"for t in diophantine(eq, param, permute=permute)","old_str":"for t in diophantine(eq, param)"}', name='edit_file'), type='function')]
+2026-11-26 14:16:52,411 [DEBUG] AgentTurn(input_tokens=6427, output_tokens=112, text='', tool_calls=[ToolCall(id='fc_51aecf62-e001-488c-af64-891736391fe3', name='edit_file', arguments={'filepath': 'sympy/solvers/diophantine.py', 'new_str': 'for t in diophantine(eq, param, permute=permute)', 'old_str': 'for t in diophantine(eq, param)'}, success=True, error_msg='')], retries=4, finish_reason='tool_calls')
+2026-11-26 14:16:52,411 [INFO] Run tool 'edit_file' with args:
+{'filepath': 'sympy/solvers/diophantine.py', 'new_str': 'for t in diophantine(eq, param, permute=permute)', 'old_str': 'for t in diophantine(eq, param)'}
+
+2026-11-26 14:16:52,712 [DEBUG] Sandbox response output: {"output": "File 'sympy/solvers/diophantine.py' updated successfully.\n{\"result\": \"File 'sympy/solvers/diophantine.py' updated successfully.\"}\n"}
+2026-11-26 14:16:52,712 [DEBUG] Remaining Output budget: 9793
+2026-11-26 14:16:52,714 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-26 14:16:52,714 [DEBUG] Sending HTTP Request: POST
+2026-11-26 14:16:52,714 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:52,715 [DEBUG] send_request_headers.complete
+2026-11-26 14:16:52,715 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-26 14:16:52,715 [DEBUG] send_request_body.complete
+2026-11-26 14:16:52,715 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:52,760 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 429, b'Too Many Requests', [(b'Date', b'Thu, 26 Nov 2026 13:16:52 GMT'), (b'Content-Type', b'application/json'), (b'Content-Length', b'379'), (b'Connection', b'keep-alive'), (b'Cache-Control', b'private, max-age=0, no-store, no-cache, must-revalidate'), (b'retry-after', b'38'), (b'Server', b'cloudflare'), (b'vary', b'Origin'), (b'x-groq-region', b'fra'), (b'x-ratelimit-limit-requests', b'1000'), (b'x-ratelimit-limit-tokens', b'8000'), (b'x-ratelimit-remaining-requests', b'997'), (b'x-ratelimit-remaining-tokens', b'1609'), (b'x-ratelimit-reset-requests', b'4m19.2s'), (b'x-ratelimit-reset-tokens', b'47.932s'), (b'x-request-id', b'req_01m8c00x38emva89jdvdwt6sy7'), (b'via', b'1.1 google'), (b'cf-cache-status', b'DYNAMIC'), (b'Strict-Transport-Security', b'max-age=15552000'), (b'CF-RAY', b'a6092b8d6939d09f-CDG'), (b'alt-svc', b'h3=":443"; ma=86400')])
+2026-11-26 14:16:52,761 [INFO] HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 429 Too Many Requests"
+2026-11-26 14:16:52,761 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-26 14:16:52,762 [DEBUG] receive_response_body.complete
+2026-11-26 14:16:52,762 [DEBUG] response_closed.started
+2026-11-26 14:16:52,762 [DEBUG] response_closed.complete
+2026-11-26 14:16:52,762 [DEBUG] HTTP Response: POST 429
+2026-11-26 14:16:52,762 [DEBUG] request_id: req_01m8c00x38emva89jdvdwt6sy7
+2026-11-26 14:16:52,762 [DEBUG] Encountered an HTTP status error: 429
+2026-11-26 14:16:52,762 [DEBUG] Re-raising status error
+2026-11-26 14:16:52,763 [WARNING] API Error 429. Waiting for 6s (attempt 1/3)...
+2026-11-26 14:16:58,777 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-26 14:16:58,780 [DEBUG] Sending HTTP Request: POST
+2026-11-26 14:16:58,781 [DEBUG] close.started
+2026-11-26 14:16:58,781 [DEBUG] close.complete
+2026-11-26 14:16:58,781 [DEBUG] connect_tcp.started host='api.groq.com' port=443 local_address=None timeout=5.0 socket_options=None
+2026-11-26 14:16:58,797 [DEBUG] connect_tcp.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7fa2f04a7700>
+2026-11-26 14:16:58,798 [DEBUG] start_tls.started ssl_context=<truststore._api.SSLContext object at 0x7fa2f075fb40> server_hostname='api.groq.com' timeout=5.0
+2026-11-26 14:16:58,831 [DEBUG] start_tls.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7fa2f04a7730>
+2026-11-26 14:16:58,832 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:58,832 [DEBUG] send_request_headers.complete
+2026-11-26 14:16:58,832 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-26 14:16:58,833 [DEBUG] send_request_body.complete
+2026-11-26 14:16:58,833 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-26 14:16:58,875 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 429, b'Too Many Requests', [(b'Date', b'Thu, 26 Nov 2026 13:16:58 GMT'), (b'Content-Type', b'application/json'), (b'Content-Length', b'384'), (b'Connection', b'keep-alive'), (b'Cache-Control', b'private, max-age=0, no-store, no-cache, must-revalidate'), (b'retry-after', b'32'), (b'Server', b'cloudflare'), (b'vary', b'Origin'), (b'x-groq-region', b'fra'), (b'x-ratelimit-limit-requests', b'1000'), (b'x-ratelimit-limit-tokens', b'8000'), (b'x-ratelimit-remaining-requests', b'997'), (b'x-ratelimit-remaining-tokens', b'2425'), (b'x-ratelimit-reset-requests', b'4m19.2s'), (b'x-ratelimit-reset-tokens', b'41.812s'), (b'x-request-id', b'req_01m8c0132dewgrwrzhqkyqzrbx'), (b'via', b'1.1 google'), (b'cf-cache-status', b'DYNAMIC'), (b'Strict-Transport-Security', b'max-age=15552000'), (b'CF-RAY', b'a6092bb39fba8f0a-CDG'), (b'alt-svc', b'h3=":443"; ma=86400')])
+2026-11-26 14:16:58,876 [INFO] HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 429 Too Many Requests"
+2026-11-26 14:16:58,876 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-26 14:16:58,877 [DEBUG] receive_response_body.complete
+2026-11-26 14:16:58,877 [DEBUG] response_closed.started
+2026-11-26 14:16:58,877 [DEBUG] response_closed.complete
+2026-11-26 14:16:58,877 [DEBUG] HTTP Response: POST 429
+2026-11-26 14:16:58,877 [DEBUG] request_id: req_01m8c0132dewgrwrzhqkyqzrbx
+2026-11-26 14:16:58,878 [DEBUG] Encountered an HTTP status error: 429
+2026-11-26 14:16:58,878 [DEBUG] Re-raising status error
+2026-11-26 14:16:58,878 [WARNING] API Error 429. Waiting for 6s (attempt 2/3)...
+2026-11-26 14:17:04,892 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-26 14:17:04,895 [DEBUG] Sending HTTP Request: POST
+2026-11-26 14:17:04,896 [DEBUG] close.started
+2026-11-26 14:17:04,896 [DEBUG] close.complete
+2026-11-26 14:17:04,896 [DEBUG] connect_tcp.started host='api.groq.com' port=443 local_address=None timeout=5.0 socket_options=None
+2026-11-26 14:17:04,939 [DEBUG] connect_tcp.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7fa2f04c0fd0>
+2026-11-26 14:17:04,940 [DEBUG] start_tls.started ssl_context=<truststore._api.SSLContext object at 0x7fa2f075fb40> server_hostname='api.groq.com' timeout=5.0
+2026-11-26 14:17:04,979 [DEBUG] start_tls.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7fa2f04c1000>
+2026-11-26 14:17:04,979 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-26 14:17:04,980 [DEBUG] send_request_headers.complete
+2026-11-26 14:17:04,980 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-26 14:17:04,981 [DEBUG] send_request_body.complete
+2026-11-26 14:17:04,981 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-26 14:17:05,024 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 429, b'Too Many Requests', [(b'Date', b'Thu, 26 Nov 2026 13:17:04 GMT'), (b'Content-Type', b'application/json'), (b'Content-Length', b'379'), (b'Connection', b'keep-alive'), (b'Cache-Control', b'private, max-age=0, no-store, no-cache, must-revalidate'), (b'retry-after', b'26'), (b'Server', b'cloudflare'), (b'vary', b'Origin'), (b'x-groq-region', b'fra'), (b'x-ratelimit-limit-requests', b'1000'), (b'x-ratelimit-limit-tokens', b'8000'), (b'x-ratelimit-remaining-requests', b'997'), (b'x-ratelimit-remaining-tokens', b'3245'), (b'x-ratelimit-reset-requests', b'4m19.2s'), (b'x-ratelimit-reset-tokens', b'35.662s'), (b'x-request-id', b'req_01m8c0192keexrahway4fy6a2c'), (b'via', b'1.1 google'), (b'cf-cache-status', b'DYNAMIC'), (b'Strict-Transport-Security', b'max-age=15552000'), (b'CF-RAY', b'a6092bd9f8e9ca0d-CDG'), (b'alt-svc', b'h3=":443"; ma=86400')])
+2026-11-26 14:17:05,025 [INFO] HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 429 Too Many Requests"
+2026-11-26 14:17:05,026 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-26 14:17:05,026 [DEBUG] receive_response_body.complete
+2026-11-26 14:17:05,026 [DEBUG] response_closed.started
+2026-11-26 14:17:05,026 [DEBUG] response_closed.complete
+2026-11-26 14:17:05,026 [DEBUG] HTTP Response: POST 429
+2026-11-26 14:17:05,027 [DEBUG] request_id: req_01m8c0192keexrahway4fy6a2c
+2026-11-26 14:17:05,027 [DEBUG] Encountered an HTTP status error: 429
+2026-11-26 14:17:05,027 [DEBUG] Re-raising status error
+2026-11-26 14:17:05,027 [WARNING] API Error 429. Waiting for 6s (attempt 3/3)...
+2026-11-26 14:17:11,040 [DEBUG] Building HTTP request: method=POST retries_taken=0
+2026-11-26 14:17:11,043 [DEBUG] Sending HTTP Request: POST
+2026-11-26 14:17:11,043 [DEBUG] close.started
+2026-11-26 14:17:11,044 [DEBUG] close.complete
+2026-11-26 14:17:11,044 [DEBUG] connect_tcp.started host='api.groq.com' port=443 local_address=None timeout=5.0 socket_options=None
+2026-11-26 14:17:11,080 [DEBUG] connect_tcp.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7fa2f04c2860>
+2026-11-26 14:17:11,081 [DEBUG] start_tls.started ssl_context=<truststore._api.SSLContext object at 0x7fa2f075fb40> server_hostname='api.groq.com' timeout=5.0
+2026-11-26 14:17:11,115 [DEBUG] start_tls.complete return_value=<httpcore2._backends.sync.SyncStream object at 0x7fa2f04c2890>
+2026-11-26 14:17:11,116 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2026-11-26 14:17:11,116 [DEBUG] send_request_headers.complete
+2026-11-26 14:17:11,117 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2026-11-26 14:17:11,117 [DEBUG] send_request_body.complete
+2026-11-26 14:17:11,117 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2026-11-26 14:17:11,160 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 429, b'Too Many Requests', [(b'Date', b'Thu, 26 Nov 2026 13:17:11 GMT'), (b'Content-Type', b'application/json'), (b'Content-Length', b'379'), (b'Connection', b'keep-alive'), (b'Cache-Control', b'private, max-age=0, no-store, no-cache, must-revalidate'), (b'retry-after', b'20'), (b'Server', b'cloudflare'), (b'vary', b'Origin'), (b'x-groq-region', b'fra'), (b'x-ratelimit-limit-requests', b'1000'), (b'x-ratelimit-limit-tokens', b'8000'), (b'x-ratelimit-remaining-requests', b'997'), (b'x-ratelimit-remaining-tokens', b'4063'), (b'x-ratelimit-reset-requests', b'4m19.2s'), (b'x-ratelimit-reset-tokens', b'29.527s'), (b'x-request-id', b'req_01m8c01f28eq5vzekk118m6vtj'), (b'via', b'1.1 google'), (b'cf-cache-status', b'DYNAMIC'), (b'Strict-Transport-Security', b'max-age=15552000'), (b'CF-RAY', b'a6092c005b1d697c-CDG'), (b'alt-svc', b'h3=":443"; ma=86400')])
+2026-11-26 14:17:11,160 [INFO] HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 429 Too Many Requests"
+2026-11-26 14:17:11,160 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2026-11-26 14:17:11,161 [DEBUG] receive_response_body.complete
+2026-11-26 14:17:11,161 [DEBUG] response_closed.started
+2026-11-26 14:17:11,161 [DEBUG] response_closed.complete
+2026-11-26 14:17:11,161 [DEBUG] HTTP Response: POST 429
+2026-11-26 14:17:11,161 [DEBUG] request_id: req_01m8c01f28eq5vzekk118m6vtj
+2026-11-26 14:17:11,162 [DEBUG] Encountered an HTTP status error: 429
+2026-11-26 14:17:11,162 [DEBUG] Re-raising status error
+2026-11-26 14:17:11,162 [WARNING] API Error 429. Rotating key immediately...
+2026-11-26 14:17:11,162 [INFO] Permutting to the next API key
+2026-11-26 14:17:11,281 [ERROR] Agent loop stopped due to error: Traceback (most recent call last):
+  File "/home/josep/Projets/42/Agent_Smith/src/orchestrator/client/http_client.py", line 133, in generate
+    return self._call_native_tools(messages, tools_schema, max_output_tokens, total_retries)
+  File "/home/josep/Projets/42/Agent_Smith/src/orchestrator/client/http_client.py", line 204, in _call_native_tools
+    raw_response = self.client.chat.completions.with_raw_response.create(
+  File "/home/josep/Projets/42/Agent_Smith/.venv/lib/python3.10/site-packages/openai/_legacy_response.py", line 369, in wrapped
+    return cast(LegacyAPIResponse[R], func(*args, **kwargs))
+  File "/home/josep/Projets/42/Agent_Smith/.venv/lib/python3.10/site-packages/openai/_utils/_utils.py", line 298, in wrapper
+    return func(*args, **kwargs)
+  File "/home/josep/Projets/42/Agent_Smith/.venv/lib/python3.10/site-packages/openai/resources/chat/completions/completions.py", line 1395, in create
+    return self._post(
+  File "/home/josep/Projets/42/Agent_Smith/.venv/lib/python3.10/site-packages/openai/_base_client.py", line 1480, in post
+    return cast(ResponseT, self.request(cast_to, opts, stream=stream, stream_cls=stream_cls))
+  File "/home/josep/Projets/42/Agent_Smith/.venv/lib/python3.10/site-packages/openai/_base_client.py", line 1253, in request
+    raise self._make_status_error_from_response(err.response) from None
+openai.RateLimitError: Error code: 429 - Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01m7j3gdsqets9ax8c28xcv4nq` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 3937, Requested 6618. Please try again in 19.1625s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/josep/Projets/42/Agent_Smith/src/orchestrator/orchestrator.py", line 172, in run
+    turn = http_cli.generate(result.messages, tools_schema, remaining_out_budget)
+  File "/home/josep/Projets/42/Agent_Smith/src/orchestrator/client/http_client.py", line 176, in generate
+    self._rotate_key(30)
+  File "/home/josep/Projets/42/Agent_Smith/src/orchestrator/client/http_client.py", line 92, in _rotate_key
+    self.api_key = self.key_manager.get_key()
+  File "/home/josep/Projets/42/Agent_Smith/src/orchestrator/client/key_manager.py", line 40, in get_key
+    raise self.AllKeysExhaustedError()
+orchestrator.client.key_manager.KeyManager.AllKeysExhaustedError: All API keys have exceeded their rate limits. Please try again later.
+

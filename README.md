@@ -187,25 +187,31 @@ SWE-bench file tools resolve paths against `TESTBED_PATH`. `find_references` doe
 
 ### Results
 
-The [benchmark report](BENCHMARK_REPORT.md) analyzes **15 saved SWE-bench runs** recorded on November 19–21, 2026: five models, two API providers, and the same three tasks from `sympy/sympy` (`sympy__sympy-13480`, `sympy__sympy-18189`, and `sympy__sympy-20916`). All figures below are extracted or aggregated from the retained [solution files, session logs, and moulinette outputs](agent_logs/Agent.swebench/). Totals include failed runs; wall-clock totals are rounded to three decimal places.
+The [benchmark report](BENCHMARK_REPORT.md) analyzes **25 recorded SWE-bench runs** across **nine models**, **three API providers** (OpenRouter, Google, and Groq), and the same three tasks from `sympy/sympy` (`sympy__sympy-13480`, `sympy__sympy-18189`, and `sympy__sympy-20916`), recorded on November 19–21 and November 26, 2026 (2 additional cells for `openai/gpt-oss-120b` were not run). All figures below are extracted or aggregated from the retained [solution files, session logs, and moulinette outputs](agent_logs/Agent.swebench/). Totals include failed and unfinished runs; wall-clock totals are rounded to three decimal places.
 
-**Validated solves and agent completions are separate measurements.** The `success` field means the agent submitted a solution; validated solves use the final `Overall` verdict in the sibling moulinette `stdout.txt`. The moulinette passes 11 of the 15 solutions and marks all 15 metric checks `VALID`. No MBPP benchmark measurements were found in `agent_logs/`.
+**Validated solves, agent completions, and unfinished token-window runs are tracked separately.** The `success` field means the agent submitted a solution; validated solves use the final `Overall` verdict in the sibling moulinette `stdout.txt`. Across the **17 completed runs**, the moulinette passes **12 of 17 solutions** and marks all 17 metric checks `VALID`. The remaining **8 unfinished runs** stopped before writing `swebench_solution.json` due to low token windows (cumulative output-token exhaustion on `nvidia/nemotron-3.5-lightning:free` for `sympy__sympy-20916`, and Groq `on_demand` 7,000 ITPM / 8,000 TPM rate limits on `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, and `qwen/qwen3.8-27b`); their turn counts, token sums, and log spans are read from the retained `.log` files. No MBPP benchmark measurements were found in `agent_logs/`.
 
-| Model | API provider | Moulinette solves | Agent completions | Total iterations | Total input tokens | Total output tokens | Total wall-clock (s) |
+| Model | API provider | Moulinette solves | Agent completions | Total iterations / logged turns | Total input tokens | Total output tokens | Total wall-clock / log span (s) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `baidu/ernie-5.5-flash-preview:free` | OpenRouter | 3/3 | 3/3 | 29 | 220,002 | 7,642 | 394.491 |
-| `gemini-3.1-flash-lite` | Google | 2/3 | 3/3 | 69 | 617,988 | 7,784 | 1,048.171 |
-| `gemma-4-26b-a4b-it` | Google | 2/3 | 2/3 | 61 | 521,496 | 4,439 | 2,106.697 |
-| `inclusionai/ling-3.2-flash:free` | OpenRouter | 3/3 | 3/3 | 39 | 366,739 | 10,944 | 1,594.296 |
-| `nvidia/nemotron-3-ultra-550b-a55b:free` | OpenRouter | 1/3 | 1/3 | 88 | 803,360 | 17,274 | 624.853 |
+| `baidu/ernie-5.5-flash-preview:free` | OpenRouter | 3/3 | 3/3 | 29 | 220,002 | 7,642 | 394.491 (JSON) |
+| `gemini-3.1-flash-lite` | Google | 2/3 | 3/3 | 69 | 617,988 | 7,784 | 1,048.171 (JSON) |
+| `gemma-4-26b-a4b-it` | Google | 2/3 | 2/3 | 61 | 521,496 | 4,439 | 2,106.697 (JSON) |
+| `openai/gpt-oss-120b` | Groq | 0/3 (1 unfinished, 2 not run) | 0/3 | 3 (logged) | 11,404 (logged) | 174 (logged) | 40.689 (log span, 1 run) |
+| `openai/gpt-oss-20b` | Groq | 0/3 (3 unfinished) | 0/3 | 15 (logged) | 57,046 (logged) | 879 (logged) | 197.126 (log span) |
+| `inclusionai/ling-3.2-flash:free` | OpenRouter | 3/3 | 3/3 | 39 | 366,739 | 10,944 | 1,594.296 (JSON) |
+| `nvidia/nemotron-3-ultra-550b-a55b:free` | OpenRouter | 1/3 | 1/3 | 88 | 803,360 | 17,274 | 624.853 (JSON) |
+| `nvidia/nemotron-3.5-lightning:free` | OpenRouter | 1/3 (2 completed, 1 unfinished) | 2/3 | 53 (33 JSON + 20 logged) | 486,252 | 14,768 | 295.230 (JSON, 2 runs) + 97.788 (log span) |
+| `qwen/qwen3.8-27b` | Groq | 0/3 (3 unfinished) | 0/3 | 7 (logged) | 36,727 (logged) | 556 (logged) | 171.735 (log span) |
 
-The report contains the model-by-task results, exact API endpoints, request latency, retries and HTTP errors, observed availability, exploration and submission metrics, prompt differences, and links to all 15 backing solutions and their moulinette validation outputs. Aggregate token totals in this summary span three tasks; the limits below apply separately to each task.
+The report contains the model-by-task results, exact API endpoints, request latency, retries and HTTP errors, observed availability, exploration and submission metrics, prompt differences, and links to all 25 recorded runs (17 backing solutions with moulinette validation outputs and 8 unfinished session logs). Aggregate token totals in this summary span the recorded tasks for each model; the limits below apply separately to each task.
 
 ### Analysis
 
 ERNIE is the recommended primary model: it achieves 3/3 moulinette-validated passes with the fewest iterations, least input usage, and shortest total time among the models solving all three tasks. Ling also passes 3/3 and detects and corrects a broader Unicode regression, but incurs 116 retries and 1,594.296 seconds. Gemini and Gemma each pass 2/3. Gemini is the faster Google candidate, although its Unicode patch fails application and task evaluation despite `success=true`. Gemma incurs 161 retries; Nemotron passes 1/3 and fails to submit on two tasks. Nemotron's Diophantine solution passes the moulinette despite its local pytest failures.
 
-These conclusions are limited by the small, hint-rich sample from one repository and by prompt/retry-policy differences. The report follows the six-section structure required by subject V.7 and now includes all 15 external verdicts, but **the ablation requirement is not yet satisfied**. Its [ablation section](BENCHMARK_REPORT.md#5-ablation-study) lists the exact missing same-model, same-task comparisons. See the [evaluation guide](docs/evaluation/README.md) for validation and evidence collection.
+Among the newly evaluated models, `nvidia/nemotron-3.5-lightning:free` achieves the lowest mean generation-cycle latency (`2,824.020 ms` across its 2 completed runs) and passes `sympy__sympy-13480` in 7 steps (`47.014 s`), but passes only 1/3 overall: on `sympy__sympy-18189` it submits a malformed manually re-typed patch despite `success=true`, and on `sympy__sympy-20916` it exhausts the 10,000-output-token limit at turn 20. All three Groq-hosted models (`openai/gpt-oss-120b`, `openai/gpt-oss-20b`, and `qwen/qwen3.8-27b`) fail to finish any task (`0/3`) because Groq's `on_demand` tier imposes `7,000` ITPM (`qwen/qwen3.8-27b`) and `8,000` TPM (`openai/*`) windows, causing `AllKeysExhaustedError` after repeated `HTTP 429`s or immediate `HTTP 413 Payload Too Large` once prompt and tool-output history exceeds the window.
+
+These conclusions are limited by the small, hint-rich sample from one repository and by prompt/retry-policy differences. The report follows the six-section structure required by subject V.7 and includes all 17 external verdicts plus all 8 unfinished log traces, but **the ablation requirement is not yet satisfied**. Its [ablation section](BENCHMARK_REPORT.md#5-ablation-study) lists the exact missing same-model, same-task comparisons. See the [evaluation guide](docs/evaluation/README.md) for validation and evidence collection.
 
 The following values are evaluation requirements, rather than measured project results:
 
@@ -217,7 +223,7 @@ The following values are evaluation requirements, rather than measured project r
 | Total task time | 120 seconds | 900 seconds |
 | Exam pass threshold | 4 of 5 tasks | 2 of 3 tasks |
 
-Token budgets are cumulative across all iterations of one task, including thinking/reasoning tokens. All 15 retained runs receive `Metrics: VALID` from the moulinette against these per-task limits. This validates the recorded counters; a complete separate reasoning-token breakdown is not retained, and these historical validations do not establish that the current checkout passes the entire exam.
+Token budgets are cumulative across all iterations of one task, including thinking/reasoning tokens. All 17 completed runs receive `Metrics: VALID` from the moulinette against these per-task limits. This validates the recorded counters; a complete separate reasoning-token breakdown is not retained, and these historical validations do not establish that the current checkout passes the entire exam.
 
 ### Current execution limitation
 
