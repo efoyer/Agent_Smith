@@ -95,6 +95,9 @@ def _sandbox_worker(config, conn, tool_names, manual):
             "__name__": "__main__",
             "final_answer": SafeCallable(final_answer),
             "sandbox_manual": SafeCallable(lambda: manual),
+            "dir": SafeCallable(lambda: sorted(
+                name for name in namespace if not name.startswith("_")
+            ))
         }
         namespace.update({name: make_remote(name) for name in tool_names})
         _send_json(conn, {"kind": "ready"})

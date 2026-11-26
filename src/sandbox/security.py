@@ -161,8 +161,6 @@ def _trusted_import(name, policy):
     finally:
         policy.active = was_active
 
-# La class est une protection qui joue le role d'un filtre qu'on ajoute a chaque module importe
-# Permet de controler les attributs accessibles et de bloquer les modules interdits
 class ModuleView:
     """Hide private attributes and nested unauthorized modules."""
 
@@ -255,7 +253,6 @@ def get_safe_import(config, policy):
         return ModuleView(module, config, policy)
     return SafeCallable(safe_import)
 
-# Class qui limite les fichiers accessibles et evite les moyens de contourner les restrictions
 class FilePolicy:
     """Fix roots at startup; open() does not follow symlinks while opening files."""
 
@@ -342,5 +339,6 @@ def get_sandbox_builtins(config, policy=None):
         "delattr": SafeCallable(_safe_delattr),
         "hasattr": SafeCallable(_safe_hasattr),
         "__import__": get_safe_import(config, policy),
+        "type": SafeCallable(lambda obj: builtins.type(obj)),
     })
     return result

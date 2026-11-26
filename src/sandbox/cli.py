@@ -76,12 +76,19 @@ def main():
                 print(session.manual)
                 return
             if args.code is not None:
-                result = session.run(args.code)
-                _display(result)
-                if not result["success"]:
-                    raise SystemExit(1)
+                source = args.code
+            elif not sys.stdin.isatty():
+                source = sys.stdin.read()
             else:
                 run_cli(session)
+                return
+
+            result = session.run(source)
+            _display(result)
+
+            if not result["success"]:
+                raise SystemExit(1)
+
     except KeyboardInterrupt:
         print("\nSandbox interrupted.", file=sys.stderr)
         sys.exit(1)
