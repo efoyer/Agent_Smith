@@ -1,4 +1,4 @@
-from orchestrator.client import HttpLLMClient, KeyManager
+from orchestrator.client import HttpLLMClient, KeyManager, IncompatibleModelError
 from model import StepMetrics, SolutionOutput, SandboxConfig
 from sandbox import SandboxSession
 from textwrap import dedent

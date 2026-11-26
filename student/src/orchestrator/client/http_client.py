@@ -28,6 +28,11 @@ class AgentTurn:
     tool_calls: List[ToolCall] = field(default_factory=list)
     retries: int = 0
 
+class IncompatibleModelError(Exception):
+    def __init__(self, message: str=f"Current model ({self.model}) was not found in the model list returned by the client.", raw_text: str = "") -> None:
+        super().__init__(message)
+        self.raw_text = raw_text
+
 class WrongConfigError(Exception):
     def __init__(self, message: str="API Config Error (Error code: 401). Make sure the env variable is correctly setup.", raw_text: str = "") -> None:
         super().__init__(message)
@@ -56,6 +61,7 @@ class HttpLLMClient:
         self.api_key = self.key_manager.get_key()
         self.client = OpenAI(base_url=base_url, api_key=self.api_key, max_retries=0)
         self.model = model
+        self.model_list = [m.id for m in self.client.models.list()]
         self.supports_native_tools = True
         self.char_to_token_ratio = 2.7
         self.first_try = True
@@ -90,6 +96,10 @@ class HttpLLMClient:
     def generate(self, messages: List[Dict], tools_schema: List[Dict], max_output_tokens: int) -> AgentTurn:
         """Gère les appels natifs, le fallback et intercepte les erreurs 400/429 pour les DEUX modes."""
         buffer_attempt = 0
+        
+        if self.model not in self.model_list:
+            raise IncompatibleModelError()
+
         for attempt in range(3):
             try:
                 if self.supports_native_tools:
