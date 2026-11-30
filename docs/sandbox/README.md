@@ -94,7 +94,7 @@ The worker creates a new Unix session, clears its environment, prepares authoriz
 
 - Restricted builtins and `__name__`.
 - Discovered MCP tool wrappers.
-- `sandbox_manual()`.
+- `sandbox_manual`, the generated manual as text; `sandbox_manual()` also returns it.
 - `final_answer()`.
 - MCP resource and prompt helpers when a server is connected.
 

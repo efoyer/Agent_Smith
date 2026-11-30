@@ -61,6 +61,15 @@ class FinalAnswerException(BaseException):
         self.value = value
 
 
+class SandboxManual(str):
+    """Expose the manual as text while preserving sandbox_manual()."""
+
+    __slots__ = ()
+
+    def __call__(self):
+        return str(self)
+
+
 def _sandbox_worker(config, conn, tool_names, manual):
     """Run without the MCP SDK, network threads, or environment secrets."""
     try:
@@ -94,7 +103,7 @@ def _sandbox_worker(config, conn, tool_names, manual):
             "__builtins__": get_sandbox_builtins(config, policy),
             "__name__": "__main__",
             "final_answer": SafeCallable(final_answer),
-            "sandbox_manual": SafeCallable(lambda: manual),
+            "sandbox_manual": SandboxManual(manual),
             "dir": SafeCallable(lambda: sorted(
                 name for name in namespace if not name.startswith("_")
             ))
@@ -208,7 +217,7 @@ class SandboxSession:
             "Variables persist. print() is captured (8000 characters per stream; "
             "on overflow, first 4000 and last 4000 characters plus a truncation marker).\n"
             "final_answer(answer) ends the current entry and returns the final string (max 128000 characters).\n"
-            "sandbox_manual() returns this manual.\n"
+            "sandbox_manual contains this manual as text; sandbox_manual() also returns it.\n"
         )
         if self.client:
             text += self.client.manual()
