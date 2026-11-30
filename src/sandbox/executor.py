@@ -140,6 +140,7 @@ def _sandbox_worker(config, conn, tool_names, manual):
             with redirect_stdout(stdout), redirect_stderr(stderr):
                 policy.active = True
                 try:
+                    #Execute le code
                     exec(compiled, namespace)
                 except FinalAnswerException as exc:
                     result["final_answer"] = exc.value

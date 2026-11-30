@@ -233,7 +233,7 @@ def prepare_imports(config):
         name = rule.removesuffix(".*")
         if _module_allowed(name, config):
             importlib.import_module(name)
-    # Sous-module courant de collections, necessaire meme avec un import strict.
+
     importlib.import_module("collections.abc")
 
 
